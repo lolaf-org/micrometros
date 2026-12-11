@@ -1,0 +1,88 @@
+#
+# Copyright © 2026 Lolaf.org
+#
+# Licensed under the Apache License, Version 2.0 (the "License");
+# you may not use this file except in compliance with the License.
+# You may obtain a copy of the License at
+#
+#     http://www.apache.org/licenses/LICENSE-2.0
+#
+# Unless required by applicable law or agreed to in writing, software
+# distributed under the License is distributed on an "AS IS" BASIS,
+# WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+# See the License for the specific language governing permissions and
+# limitations under the License.
+#
+
+# An application and the consumer that exports its metrics to Prometheus, in one pod
+
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: your-application
+spec:
+  selector:
+    matchLabels:
+      app: your-application
+  template:
+    metadata:
+      labels:
+        app: your-application
+    spec:
+      # The same user for both containers, or the consumer cannot read what the application records
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 1000
+        runAsGroup: 1000
+        fsGroup: 1000
+      initContainers:
+        # An init container that always restarts is a sidecar (Kubernetes 1.29): it starts before the application
+        # and stops after it, so it misses nothing the application records.
+        - name: micrometros-consumer
+          restartPolicy: Always
+          image: ghcr.io/lolaf-org/micrometros-consumer:latest
+          env:
+            - name: LOADER_PATH
+              value: exporters/prometheus
+          ports:
+            - name: metrics
+              containerPort: 8080
+          startupProbe:
+            httpGet:
+              path: /actuator/health
+              port: metrics
+            periodSeconds: 2
+            failureThreshold: 30
+          livenessProbe:
+            httpGet:
+              path: /actuator/health/liveness
+              port: metrics
+          resources:
+            requests:
+              cpu: 100m
+              memory: 512Mi
+            limits:
+              memory: 512Mi
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop: [ "ALL" ]
+          volumeMounts:
+            - name: micrometros
+              mountPath: /dev/shm/micrometros
+            - name: tmp
+              mountPath: /tmp
+      containers:
+        - name: application
+          image: your-application
+          volumeMounts:
+            - name: micrometros
+              mountPath: /dev/shm/micrometros
+      volumes:
+        # In memory: recording never waits for a disk
+        - name: micrometros
+          emptyDir:
+            medium: Memory
+        - name: tmp
+          emptyDir: {}

@@ -1,0 +1,151 @@
+# Micrometros
+
+[![build](https://github.com/lolaf-org/micrometros/actions/workflows/build.yml/badge.svg)](https://github.com/lolaf-org/micrometros/actions/workflows/build.yml)
+[![Quality gate status](https://sonarcloud.io/api/project_badges/measure?project=lolaf-org_micrometros&metric=alert_status)](https://sonarcloud.io/summary/new_code?id=lolaf-org_micrometros)
+[![License](https://img.shields.io/badge/license-Apache%202.0-blue.svg)](LICENSE.txt)
+
+**A Micrometer registry for low-latency Java applications.** Your application only records its measurements; another JVM
+computes the metrics, stores them and exports them.
+
+With an ordinary [Micrometer](https://micrometer.io) registry, the thread that calls `timer.record(...)` also updates
+the timer's histogram, and your application holds all the histograms in its heap. Each export then allocates objects
+that your garbage collector has to clean up.
+
+With Micrometros, `timer.record(...)` only writes the measurement, 16 bytes, into shared memory. A second JVM, the
+consumer, reads it and records it into the Micrometer registry you would otherwise have put in your application.
+
+This is what it changes for an application with 1,000 timers that publish percentiles, the costliest kind, recorded
+200,000 times a second:
+
+| In your application | Micrometer's Prometheus registry | Micrometros |
+|---|---|---|
+| Memory allocated by the metrics | 227 KiB per second | **none** |
+| Heap used | 39 MiB | **1 MiB** |
+| Processor time | 132 ms per second | **28 ms per second** |
+
+Without metrics, the application takes 15 ms of processor time a second. [Performance](docs/performance.md) has all
+the measurements: the other kinds of timers, and what the consumer uses.
+
+## What you get
+
+- **Your Micrometer code, unchanged**: only the registry you create is different. Timers, distribution summaries and
+  counters work as usual, with their tags, percentiles and histograms.
+- **Recording without locks, allocation or waiting**: your threads never wait for each other or for the consumer. If the
+  consumer is slow or stopped, your application runs on as if nothing happened.
+- **No histograms in your heap**: they are in the consumer's. Your application uses about 5 MB of shared memory, a size
+  [you can configure](docs/settings.md).
+- **Asynchronous processing**: the consumer computes and exports the metrics on its own threads.
+- **The Micrometer registry of your choice**: the consumer feeds a standard Micrometer registry, the same one you would
+  otherwise put in your application. Micrometer's Prometheus and OTLP registries come ready to use, and
+  [you can plug in another](docs/exporters.md).
+- **A consumer ready to run**: a Spring Boot application, also as a [container image](docs/docker.md). One consumer
+  serves all the applications of a machine. You can also
+  [embed it in your application](docs/getting-started.md#embedding-the-consumer), without Spring Boot.
+- **Crashes handled**: if your application is killed, the consumer still exports what it had recorded. If the consumer
+  is killed, restart it and it resumes reading your running applications.
+- **No hidden losses**: the consumer [counts every lost sample](docs/monitoring.md) and reports how far behind it is.
+- **Few dependencies**: the registry needs Java 11, `micrometer-core` and `slf4j-api`, nothing else.
+
+## Why Micrometros
+
+The code you most need to measure is the code where latency matters most, so that is also where your metrics run.
+
+You can spend months tuning a low-latency application: lock-free structures, hot paths that do not allocate, threads
+pinned to cores, GC pauses tracked down one by one. Then you add a timer to each hot path, and:
+
+- every recording updates a histogram on the thread you tuned, competing with the other threads that record the same
+  timer,
+- every timer keeps its histograms in the heap you worked to keep small,
+- every export reads all those histograms and allocates objects to do it.
+
+**Your application no longer allocates, but its
+metrics do.** The usual remedy is to measure less: fewer timers, no percentiles, or no metrics at all on the hot path.
+
+**With Micrometros, you can time every hot path, with percentiles.** Recording into a timer with
+percentiles takes your thread no longer than into a plain one, because the consumer computes them. The histograms fill
+the heap of another JVM, and its garbage collector cleans up after them, without pausing your application.
+
+If your application is not sensitive to latency, choose one of Micrometer's own registries: they are simpler to run.
+
+## How it works
+
+```
+      Your application's JVM                                     The consumer's JVM
+┌────────────────────────────────┐                     ┌──────────────────────────────────┐
+│  timer.record(...)             │    shared memory    │  a standard Micrometer registry: │
+│                                │                     │  histograms, percentiles,        │
+│  no histogram, no allocation,  │ ──────────────────> │  export to Prometheus or OTLP    │
+│  no lock, no export            │      16 bytes       │                                  │
+└────────────────────────────────┘                     └──────────────────────────────────┘
+```
+
+- **The producer** is the Micrometros registry, in your application. Each recording thread has its own ring buffer in
+  shared memory, and writes its measurements there.
+- **The consumer** reads the ring buffers and records the measurements into a standard Micrometer registry, such as
+  Micrometer's `PrometheusMeterRegistry`. That registry computes the histograms and percentiles and exports them. The
+  consumer normally runs in a JVM of its own, on the same machine.
+
+## What it costs
+
+- **The work is moved, not removed.** The two JVMs together use as much processor time as Micrometer's Prometheus
+  registry alone with percentiles, and more with cheaper timers.
+- **Samples can be lost.** Recording never waits, so if the consumer falls too far behind, the oldest samples are
+  overwritten. The consumer counts them. Counters never lose anything.
+- **Only Micrometer registries that export totals can be used**, such as Prometheus's, and OTLP's by default. Those that
+  export the change since the last time, such as Datadog's, cannot.
+- **Both JVMs run on the same machine**, since they share memory. Micrometros is tested on Linux x86.
+- **Your application cannot read its own timers**: their count, total and maximum read as zero there. Only the consumer
+  has the values.
+- **Some meters are not supported yet**: gauges, long task timers, function counters and function timers are accepted,
+  but not exported.
+
+## Getting started
+
+**1. In your application**, create the registry and use it as any other:
+
+```java
+MeterRegistry registry = new MicrometrosMeterRegistry(MicrometrosSettings.builder()
+        .applicationName("order-gateway")
+        .build());
+
+Timer latency = Timer.builder("order.latency")
+        .publishPercentiles(0.5, 0.99, 0.999)
+        .register(registry);
+
+latency.record(elapsedNanos, TimeUnit.NANOSECONDS);
+```
+
+**2. On the same machine**, start the consumer with a Micrometer registry, here Prometheus's:
+
+```bash
+LOADER_PATH=micrometros-consumer-exporter-prometheus.jar java -jar micrometros-consumer-boot.jar
+```
+
+> **The consumer and all its applications must use the same `rootDirectory`**, and run as the same user. They share the
+> same directory by default. If you change it on one side only, nothing is exported and no error is logged.
+
+Your metrics are then at http://localhost:8080/metrics.
+
+Micrometros is not on Maven Central yet: [Getting started](docs/getting-started.md) explains how to build it, step by
+step. [`micrometros-examples`](micrometros-examples/README.md) has complete programs.
+
+## Documentation
+
+- [Getting started](docs/getting-started.md): from building Micrometros to your first metrics in Prometheus
+- [Performance](docs/performance.md): the measurements, and how they were made
+- [Exporters](docs/exporters.md): choosing the Micrometer registry that exports your metrics
+- [Containers](docs/docker.md): running the consumer with Docker or Kubernetes
+- [Settings](docs/settings.md): your application's and the consumer's, and when to change them
+- [Operations](docs/operations.md): what happens when something stops, and how to upgrade
+- [Monitoring](docs/monitoring.md): the consumer's health and its own metrics
+- [Examples](micrometros-examples/README.md): complete programs to run
+
+## Is it production ready?
+
+Not yet. There is no release, nobody runs it in production, and the API may still change.
+
+## Licence
+
+Apache License 2.0.
+
+Not affiliated with or endorsed by the Micrometer project or Broadcom.

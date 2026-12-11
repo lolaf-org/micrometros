@@ -1,0 +1,61 @@
+# Operations
+
+What to expect when something stops, and how to upgrade. To know when it happens, see [Monitoring](monitoring.md).
+
+## When something stops
+
+**Your application never depends on the consumer**: whatever happens to it, the application runs on.
+
+| What happens | Your application | Its metrics |
+|---|---|---|
+| Your application stops or is killed | | The consumer exports the last ones, then deletes the files |
+| It is killed while no consumer runs | | They stay in shared memory. The next consumer exports them, unless the application is started again first |
+| The consumer stops or is killed | Runs on | [They wait](#while-the-consumer-is-stopped) in shared memory |
+| A thread of the consumer fails | Runs on | No longer exported properly: [its health](monitoring.md#health) is down. Restart it |
+| Shared memory is full when your application starts | Starts, and logs an error | None, until you restart it |
+| Shared memory fills up later | Runs on | Those it has go on. New timers and counters may record nothing: an error is logged |
+| The machine restarts | | What was in shared memory is gone, and there is nothing to clean up |
+| Two consumers run | Runs on | Each application's go through one of the two only, whichever finds it first. Run one per machine |
+
+### While the consumer is stopped
+
+- **Counters lose nothing.** When the consumer is back, it exports their whole total.
+- **Timers and summaries keep their latest samples**: 4,096 for each thread that records, [by
+  default](settings.md#ringcapacity-what-a-ring-can-hold). Those older than a minute are not counted, however.
+
+When it is back, the count and the total of each timer start again from zero, as if the application had restarted.
+Queries such as Prometheus's `rate()` allow for that.
+
+## Upgrading
+
+**Upgrade your applications and the consumer separately, in any order.** What must match is the version of the files
+they share, which changes rarely; the changelog says when it does.
+
+- **To upgrade the consumer**, stop it and start the new one. Upgrade its [exporters](exporters.md) with it: they must
+  be of the same version.
+- **When the files' version changes**, upgrade the consumer and all its applications together. An application left
+  behind still runs, but is no longer exported, and the consumer's log says:
+
+  ```
+  Micrometros cannot consume /dev/shm/micrometros/order-gateway-host1-4242-1797011108779
+  UnsupportedFormatException: Format version 2, this version reads 1
+  ```
+
+  If that application has ended, delete the directory: nothing else will.
+
+## The files
+
+Each run of an application has a directory, in the `rootDirectory`: its name, its instance, its process id and the time
+it started. With the default settings, it takes about 5 MB of shared memory:
+
+| File | What it holds | Size |
+|---|---|---|
+| `rings` | The samples to read | 4.3 MB, [set by](settings.md#ringcapacity-what-a-ring-can-hold) `rings` and `ringCapacity` |
+| `catalog-*` | The names and tags of the meters | 0.3 MB, plus as much again each time it fills up |
+| `counters-*` | The counters | 0.3 MB for every 512 |
+| `session` | What application it is | |
+| `producer.lock`, `consumer.lock` | Who is alive | |
+
+- **Their space is reserved when they are created**, so a full shared memory cannot crash a running application.
+- **The other users of the machine may be able to read them.** To prevent it, create the `rootDirectory` yourself, with
+  `chmod 700`, before starting anything.

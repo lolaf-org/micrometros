@@ -1,0 +1,91 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<project xmlns="http://maven.apache.org/POM/4.0.0" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:schemaLocation="http://maven.apache.org/POM/4.0.0 http://maven.apache.org/xsd/maven-4.0.0.xsd" child.project.url.inherit.append.path="false">
+    <modelVersion>4.0.0</modelVersion>
+
+    <parent>
+        <groupId>org.lolaf</groupId>
+        <artifactId>lolaf-parent</artifactId>
+        <version>1.0.0</version>
+        <relativePath />
+    </parent>
+
+    <groupId>org.lolaf.micrometros</groupId>
+    <artifactId>micrometros-parent</artifactId>
+    <version>0.9.0-SNAPSHOT</version>
+    <packaging>pom</packaging>
+
+    <name>Micrometros</name>
+    <description>
+        A Micrometer registry that moves the cost of metrics off the threads that record them: samples are written
+        to memory-mapped files, and a consumer, in the same JVM or in another process, turns them into histograms.
+    </description>
+    <url>https://github.com/lolaf-org/micrometros</url>
+    <inceptionYear>2026</inceptionYear>
+
+    <properties>
+        <!-- Reproducible builds. A literal instant, never a variable reference: the pom is deployed
+             to Central exactly as written on disk, and maven-release-plugin moves this in the same
+             commit as the version. -->
+        <project.build.outputTimestamp>2026-12-07T00:00:00Z</project.build.outputTimestamp>
+
+        <maven.compiler.release>11</maven.compiler.release>
+
+        <sonar.projectKey>lolaf-org_micrometros</sonar.projectKey>
+        <sonar.coverage.jacoco.xmlReportPaths>
+            ${maven.multiModuleProjectDirectory}/micrometros-coverage-report/target/site/jacoco-aggregate/jacoco.xml
+        </sonar.coverage.jacoco.xmlReportPaths>
+    </properties>
+
+    <modules>
+        <module>micrometros-core</module>
+        <module>micrometros-registry</module>
+        <module>micrometros-consumer</module>
+        <module>micrometros-consumer-exporter-otlp</module>
+        <module>micrometros-consumer-exporter-prometheus</module>
+        <module>micrometros-consumer-boot</module>
+        <module>micrometros-examples</module>
+        <module>micrometros-benchmarks</module>
+        <module>micrometros-coverage-report</module>
+    </modules>
+
+    <scm child.scm.connection.inherit.append.path="false" child.scm.developerConnection.inherit.append.path="false" child.scm.url.inherit.append.path="false">
+        <connection>scm:git:https://github.com/lolaf-org/micrometros.git</connection>
+        <developerConnection>scm:git:https://github.com/lolaf-org/micrometros.git</developerConnection>
+        <url>https://github.com/lolaf-org/micrometros</url>
+        <tag>HEAD</tag>
+    </scm>
+
+    <issueManagement>
+        <system>GitHub Issues</system>
+        <url>https://github.com/lolaf-org/micrometros/issues</url>
+    </issueManagement>
+
+    <dependencyManagement>
+        <dependencies>
+            <dependency>
+                <groupId>io.micrometer</groupId>
+                <artifactId>micrometer-core</artifactId>
+                <version>${micrometer.version}</version>
+            </dependency>
+        </dependencies>
+    </dependencyManagement>
+
+    <build>
+        <pluginManagement>
+            <plugins>
+                <plugin>
+                    <groupId>org.sonatype.central</groupId>
+                    <artifactId>central-publishing-maven-plugin</artifactId>
+                    <configuration>
+                        <excludeArtifacts>
+                            <excludeArtifact>micrometros-consumer-boot</excludeArtifact>
+                            <excludeArtifact>micrometros-examples</excludeArtifact>
+                            <excludeArtifact>micrometros-benchmarks</excludeArtifact>
+                            <excludeArtifact>micrometros-coverage-report</excludeArtifact>
+                        </excludeArtifacts>
+                    </configuration>
+                </plugin>
+            </plugins>
+        </pluginManagement>
+    </build>
+</project>

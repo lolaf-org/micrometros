@@ -1,0 +1,56 @@
+#
+# Copyright © 2026 Lolaf.org
+#
+# Licensed under the Apache License, Version 2.0 (the "License");
+# you may not use this file except in compliance with the License.
+# You may obtain a copy of the License at
+#
+#     http://www.apache.org/licenses/LICENSE-2.0
+#
+# Unless required by applicable law or agreed to in writing, software
+# distributed under the License is distributed on an "AS IS" BASIS,
+# WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+# See the License for the specific language governing permissions and
+# limitations under the License.
+#
+
+# An application and the consumer that exports its metrics to Prometheus, on http://localhost:8080/metrics
+
+services:
+  application:
+    # Yours, with the default rootDirectory. More applications may share the volume, with one consumer for all.
+    image: your-application
+    user: "1000:1000"
+    volumes:
+      - micrometros:/dev/shm/micrometros
+
+  consumer:
+    image: ghcr.io/lolaf-org/micrometros-consumer:latest
+    # The same user as the applications, or it cannot read what they record
+    user: "1000:1000"
+    environment:
+      LOADER_PATH: exporters/prometheus
+    volumes:
+      - micrometros:/dev/shm/micrometros
+    ports:
+      - "127.0.0.1:8080:8080"
+    healthcheck:
+      test: wget -q -O /dev/null http://localhost:8080/actuator/health
+      start_period: 30s
+    restart: unless-stopped
+    mem_limit: 512m
+    read_only: true
+    tmpfs:
+      - /tmp
+    cap_drop:
+      - ALL
+    security_opt:
+      - no-new-privileges:true
+
+volumes:
+  # In memory: recording never waits for a disk
+  micrometros:
+    driver_opts:
+      type: tmpfs
+      device: tmpfs
+      o: uid=1000,gid=1000,mode=0700

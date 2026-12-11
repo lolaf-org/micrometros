@@ -1,0 +1,148 @@
+/*
+ * Copyright © 2026 Lolaf.org
+ *
+ * Licensed under the Apache License, Version 2.0 (the "License");
+ * you may not use this file except in compliance with the License.
+ * You may obtain a copy of the License at
+ *
+ *     http://www.apache.org/licenses/LICENSE-2.0
+ *
+ * Unless required by applicable law or agreed to in writing, software
+ * distributed under the License is distributed on an "AS IS" BASIS,
+ * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+ * See the License for the specific language governing permissions and
+ * limitations under the License.
+ */
+package org.lolaf.micrometros.registry;
+
+import java.util.concurrent.TimeUnit;
+import java.util.function.ToDoubleFunction;
+import java.util.function.ToLongFunction;
+
+import io.micrometer.core.instrument.Clock;
+import io.micrometer.core.instrument.Counter;
+import io.micrometer.core.instrument.DistributionSummary;
+import io.micrometer.core.instrument.FunctionCounter;
+import io.micrometer.core.instrument.FunctionTimer;
+import io.micrometer.core.instrument.Gauge;
+import io.micrometer.core.instrument.LongTaskTimer;
+import io.micrometer.core.instrument.Measurement;
+import io.micrometer.core.instrument.Meter;
+import io.micrometer.core.instrument.MeterRegistry;
+import io.micrometer.core.instrument.Timer;
+import io.micrometer.core.instrument.distribution.DistributionStatisticConfig;
+import io.micrometer.core.instrument.distribution.pause.PauseDetector;
+import io.micrometer.core.instrument.noop.NoopFunctionCounter;
+import io.micrometer.core.instrument.noop.NoopFunctionTimer;
+import io.micrometer.core.instrument.noop.NoopGauge;
+import io.micrometer.core.instrument.noop.NoopLongTaskTimer;
+import io.micrometer.core.instrument.noop.NoopMeter;
+
+import org.lolaf.micrometros.registry.meter.MeterFactory;
+
+/**
+ * A registry whose timers, distribution summaries and counters do nothing on the recording thread but write the
+ * value to memory shared with a consumer, which keeps the statistics and exports them.
+ *
+ * <p>It is write-only: a timer's or a distribution summary's count, total, maximum and snapshot read as zero
+ * here, since keeping them would bring their cost back. A counter reads its real total.
+ *
+ * <p>It never fails the application: if the shared memory cannot be created, it logs one error and its meters
+ * record nothing.
+ */
+public class MicrometrosMeterRegistry extends MeterRegistry {
+
+    private static final TimeUnit BASE_TIME_UNIT = TimeUnit.SECONDS;
+
+    private final MeterFactory meterFactory;
+
+    /**
+     * @throws IllegalArgumentException if a setting is out of range
+     */
+    public MicrometrosMeterRegistry(MicrometrosSettings settings) {
+        this(settings, Clock.SYSTEM, settings.cachedClock());
+    }
+
+    /**
+     * @param clock read at each sample: the cached clock of the settings is not used
+     * @throws IllegalArgumentException if a setting is out of range
+     */
+    public MicrometrosMeterRegistry(MicrometrosSettings settings, Clock clock) {
+        this(settings, clock, false);
+    }
+
+    private MicrometrosMeterRegistry(MicrometrosSettings settings, Clock clock, boolean cachedClock) {
+        super(clock);
+        this.meterFactory = MeterFactories.create(settings, clock, cachedClock, BASE_TIME_UNIT);
+        config().onMeterRemoved(meterFactory::meterRemoved);
+    }
+
+    /**
+     * Tells the consumer that no more samples come: it drains what is left and deletes the session.
+     */
+    @Override
+    public void close() {
+        super.close();
+        meterFactory.close();
+    }
+
+    @Override
+    protected Timer newTimer(Meter.Id id, DistributionStatisticConfig distribution, PauseDetector pauseDetector) {
+        return meterFactory.timer(id, distribution);
+    }
+
+    @Override
+    protected DistributionSummary newDistributionSummary(
+            Meter.Id id, DistributionStatisticConfig distribution, double scale) {
+        return meterFactory.distributionSummary(id, distribution, scale);
+    }
+
+    @Override
+    protected Counter newCounter(Meter.Id id) {
+        return meterFactory.counter(id);
+    }
+
+    @Override
+    protected <T> Gauge newGauge(Meter.Id id, T obj, ToDoubleFunction<T> valueFunction) {
+        return new NoopGauge(id);
+    }
+
+    @Override
+    protected LongTaskTimer newLongTaskTimer(Meter.Id id, DistributionStatisticConfig distribution) {
+        return new NoopLongTaskTimer(id);
+    }
+
+    @Override
+    protected <T> FunctionTimer newFunctionTimer(
+            Meter.Id id,
+            T obj,
+            ToLongFunction<T> countFunction,
+            ToDoubleFunction<T> totalTimeFunction,
+            TimeUnit totalTimeFunctionUnit) {
+        return new NoopFunctionTimer(id);
+    }
+
+    @Override
+    protected <T> FunctionCounter newFunctionCounter(Meter.Id id, T obj, ToDoubleFunction<T> countFunction) {
+        return new NoopFunctionCounter(id);
+    }
+
+    @Override
+    protected Meter newMeter(Meter.Id id, Meter.Type type, Iterable<Measurement> measurements) {
+        return new NoopMeter(id);
+    }
+
+    @Override
+    protected TimeUnit getBaseTimeUnit() {
+        return BASE_TIME_UNIT;
+    }
+
+    /**
+     * Nothing, so that what the application left unset reaches the consumer unset and its registry applies its
+     * own defaults.
+     */
+    @Override
+    protected DistributionStatisticConfig defaultHistogramConfig() {
+        return DistributionStatisticConfig.NONE;
+    }
+}
