@@ -14,6 +14,6 @@
  * limitations under the License.
  */
 /**
- * A consumer running beside a benchmark: absent, in its JVM or in another process.
+ * The consumer that runs beside a benchmark, in a process of its own, and what consuming costs.
  */
 package org.lolaf.micrometros.benchmarks.consumer;

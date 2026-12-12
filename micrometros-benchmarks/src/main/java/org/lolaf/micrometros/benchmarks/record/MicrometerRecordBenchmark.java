@@ -21,6 +21,8 @@ import io.micrometer.core.instrument.Counter;
 import io.micrometer.core.instrument.DistributionSummary;
 import io.micrometer.core.instrument.MeterRegistry;
 import io.micrometer.core.instrument.Timer;
+import io.micrometer.prometheusmetrics.PrometheusConfig;
+import io.micrometer.prometheusmetrics.PrometheusMeterRegistry;
 
 import org.lolaf.micrometros.benchmarks.meter.Distribution;
 import org.openjdk.jmh.annotations.Benchmark;
@@ -37,7 +39,7 @@ import org.openjdk.jmh.annotations.TearDown;
 import org.openjdk.jmh.annotations.Warmup;
 
 /**
- * The cost of recording on Micrometer's own registries: what micrometros is compared with.
+ * The cost of recording on Micrometer's Prometheus registry: what micrometros is compared with.
  */
 @State(Scope.Benchmark)
 @BenchmarkMode(Mode.AverageTime)
@@ -46,9 +48,6 @@ import org.openjdk.jmh.annotations.Warmup;
 @Measurement(iterations = 5, time = 2)
 @Fork(2)
 public class MicrometerRecordBenchmark {
-
-    @Param({"SIMPLE", "PROMETHEUS", "OTLP"})
-    MicrometerRegistry registry;
 
     @Param({"NONE", "HISTOGRAM", "PERCENTILES"})
     Distribution distribution;
@@ -63,7 +62,7 @@ public class MicrometerRecordBenchmark {
 
     @Setup
     public void setUp() {
-        meterRegistry = registry.create();
+        meterRegistry = new PrometheusMeterRegistry(PrometheusConfig.DEFAULT);
         BenchmarkMeters meters = BenchmarkMeters.register(meterRegistry, distribution);
         timer = meters.timer();
         summary = meters.summary();

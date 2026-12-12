@@ -22,7 +22,6 @@ import io.micrometer.core.instrument.Counter;
 import io.micrometer.core.instrument.DistributionSummary;
 import io.micrometer.core.instrument.Timer;
 
-import org.lolaf.micrometros.benchmarks.consumer.ConsumerPlace;
 import org.lolaf.micrometros.benchmarks.consumer.Deployment;
 import org.lolaf.micrometros.benchmarks.meter.Distribution;
 import org.openjdk.jmh.annotations.Benchmark;
@@ -39,8 +38,8 @@ import org.openjdk.jmh.annotations.TearDown;
 import org.openjdk.jmh.annotations.Warmup;
 
 /**
- * The cost of recording on micrometros. The distribution is built by the consumer: it is a parameter to measure
- * what it costs an application sharing the machine with it. Fewer rings than threads measure the shared ring.
+ * The cost of recording on micrometros. The distribution is built by the consumer, in another
+ * process: it is a parameter to check that it costs the recording thread nothing.
  */
 @State(Scope.Benchmark)
 @BenchmarkMode(Mode.AverageTime)
@@ -53,12 +52,6 @@ public class MicrometrosRecordBenchmark {
     @Param({"NONE", "HISTOGRAM", "PERCENTILES"})
     Distribution distribution;
 
-    @Param({"NONE", "SAME_JVM", "OTHER_PROCESS"})
-    ConsumerPlace consumer;
-
-    @Param("64")
-    int rings;
-
     @Param({"true", "false"})
     boolean cachedClock;
 
@@ -70,11 +63,9 @@ public class MicrometrosRecordBenchmark {
 
     private Counter counter;
 
-    private long unrecordedWhenClosed;
-
     @Setup
     public void setUp() throws IOException {
-        deployment = Deployment.start(consumer, settings -> settings.rings(rings).cachedClock(cachedClock));
+        deployment = Deployment.start(1, settings -> settings.cachedClock(cachedClock));
         BenchmarkMeters meters = BenchmarkMeters.register(deployment.registry(), distribution);
         timer = meters.timer();
         summary = meters.summary();
@@ -82,26 +73,17 @@ public class MicrometrosRecordBenchmark {
     }
 
     @TearDown
-    public synchronized void tearDown() throws IOException {
-        unrecordedWhenClosed = deployment.consumer().unrecordedSamples();
+    public void tearDown() throws IOException {
         deployment.close();
-        deployment = null;
-    }
-
-    /**
-     * JMH may have one thread close the deployment while another still ends its last iteration.
-     */
-    synchronized long unrecordedSamples() {
-        return deployment == null ? unrecordedWhenClosed : deployment.consumer().unrecordedSamples();
     }
 
     @Benchmark
-    public void timer(SentSamples samples) {
+    public void timer(Samples samples) {
         timer.record(samples.next(), TimeUnit.NANOSECONDS);
     }
 
     @Benchmark
-    public void summary(SentSamples samples) {
+    public void summary(Samples samples) {
         summary.record(samples.next());
     }
 

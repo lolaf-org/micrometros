@@ -30,11 +30,9 @@ import org.lolaf.micrometros.consumer.MicrometrosConsumer;
 import org.lolaf.micrometros.core.session.ProducerIdentity;
 
 /**
- * The consumer every benchmark runs, in this JVM: default settings but the number of recorders.
+ * The consumer of every benchmark: default settings but the number of recorders.
  */
-final class BenchmarkConsumer implements RunningConsumer {
-
-    private final TargetRegistry target;
+final class BenchmarkConsumer implements AutoCloseable {
 
     private final List<PrometheusMeterRegistry> targetRegistries;
 
@@ -42,8 +40,7 @@ final class BenchmarkConsumer implements RunningConsumer {
 
     private final MicrometrosConsumer consumer;
 
-    BenchmarkConsumer(Path rootDirectory, int recorders, TargetRegistry target) {
-        this.target = target;
+    BenchmarkConsumer(Path rootDirectory, int recorders) {
         this.targetRegistries = new CopyOnWriteArrayList<>();
         this.healthRegistry = new SimpleMeterRegistry();
         this.consumer = new MicrometrosConsumer(
@@ -53,13 +50,11 @@ final class BenchmarkConsumer implements RunningConsumer {
         consumer.start();
     }
 
-    @Override
-    public double healthCount(String counter) {
+    double healthCount(String counter) {
         return healthRegistry.find(counter).functionCounters().stream().mapToDouble(FunctionCounter::count).sum();
     }
 
-    @Override
-    public void scrape() {
+    void scrape() {
         targetRegistries.forEach(PrometheusMeterRegistry::scrape);
     }
 
@@ -69,7 +64,7 @@ final class BenchmarkConsumer implements RunningConsumer {
     }
 
     private MeterRegistry createTargetRegistry(ProducerIdentity identity, Clock sampleClock) {
-        PrometheusMeterRegistry targetRegistry = target.create(sampleClock);
+        PrometheusMeterRegistry targetRegistry = TargetRegistry.PROMETHEUS.create(sampleClock);
         targetRegistries.add(targetRegistry);
         return targetRegistry;
     }

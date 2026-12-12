@@ -110,7 +110,9 @@ The consumer [counts](monitoring.md#metrics) every one of them.
 
 ```bash
 ./mvnw package -DskipTests
-micrometros-benchmarks/run-benchmark.sh
+BENCHMARK_CPUS=0-2 BENCHMARK_CONSUMER_CPUS=3-5 micrometros-benchmarks/run.sh
 ```
 
-It takes about four hours and needs Linux. The results go to `micrometros-benchmarks/results/<date>`.
+The first variable is the processors your application runs on, the second the consumer's: give each fast cores of its
+own, which `lscpu -e` lists. It takes a little over two hours and needs Linux. Each benchmark writes its results to
+`micrometros-benchmarks/results/jmh-result-<benchmark>-<date>.json`.

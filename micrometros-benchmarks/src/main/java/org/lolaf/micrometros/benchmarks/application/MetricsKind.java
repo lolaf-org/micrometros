@@ -17,12 +17,10 @@ package org.lolaf.micrometros.benchmarks.application;
 
 import java.io.IOException;
 
-import org.lolaf.micrometros.benchmarks.consumer.ConsumerPlace;
-
 /**
  * The ways for an application to have metrics that are compared.
  */
-enum MetricsKind {
+public enum MetricsKind {
 
     /**
      * No metrics, to subtract from the others.
@@ -41,27 +39,13 @@ enum MetricsKind {
         }
     },
 
-    MICROMETROS_SAME_JVM {
-        @Override
-        ApplicationMetrics start() throws IOException {
-            return new MicrometrosMetrics(ConsumerPlace.SAME_JVM, false);
-        }
-    },
-
-    MICROMETROS_OTHER_PROCESS {
-        @Override
-        ApplicationMetrics start() throws IOException {
-            return new MicrometrosMetrics(ConsumerPlace.OTHER_PROCESS, false);
-        }
-    },
-
     /**
-     * With the cached clock, whose thread costs processor time too.
+     * With the consumer in another process.
      */
-    MICROMETROS_OTHER_PROCESS_CACHED_CLOCK {
+    MICROMETROS {
         @Override
         ApplicationMetrics start() throws IOException {
-            return new MicrometrosMetrics(ConsumerPlace.OTHER_PROCESS, true);
+            return new MicrometrosMetrics();
         }
     };
 

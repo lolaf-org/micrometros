@@ -70,7 +70,7 @@ public class ConsumeBenchmark {
     @Param({"1", "1000"})
     int timerCount;
 
-    private Deployment deployment;
+    private BenchmarkProducer producer;
 
     private List<Timer> timers;
 
@@ -80,16 +80,16 @@ public class ConsumeBenchmark {
 
     @Setup
     public void setUp() throws IOException {
-        deployment = Deployment.start(ConsumerPlace.NONE, settings -> settings);
+        producer = BenchmarkProducer.start(settings -> settings);
         timers = new ArrayList<>();
         for (int number = 0; number < timerCount; number++) {
             Timer.Builder timer = Timer.builder("timer").tag("number", Integer.toString(number));
             distribution.applyTo(timer);
-            timers.add(timer.register(deployment.registry()));
+            timers.add(timer.register(producer.registry()));
         }
         recording = new DirectRecording();
         session = new SessionDiscovery(
-                deployment.rootDirectory(),
+                producer.rootDirectory(),
                 MAX_SAMPLE_AGE,
                 (identity, sampleClock) -> target.create(sampleClock),
                 new SimpleMeterRegistry(),
@@ -101,7 +101,7 @@ public class ConsumeBenchmark {
     @TearDown
     public void tearDown() throws IOException {
         session.close();
-        deployment.close();
+        producer.close();
     }
 
     @Benchmark

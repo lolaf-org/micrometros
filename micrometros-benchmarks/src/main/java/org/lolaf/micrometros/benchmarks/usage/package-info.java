@@ -14,6 +14,6 @@
  * limitations under the License.
  */
 /**
- * Ways for the application's threads to write a sample to a ring, compared before one replaces another.
+ * What a JVM uses of the machine, and how a benchmark reports it.
  */
-package org.lolaf.micrometros.benchmarks.write;
+package org.lolaf.micrometros.benchmarks.usage;

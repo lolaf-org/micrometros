@@ -24,6 +24,8 @@ import java.nio.file.Paths;
 
 import lombok.RequiredArgsConstructor;
 
+import org.lolaf.micrometros.benchmarks.usage.JvmUsage;
+
 /**
  * The consumer in a JVM of its own. It says when it has started, answers the requests it reads, and stops when its
  * standard input closes.
@@ -41,8 +43,7 @@ public final class ConsumerProcess {
 
     public static void main(String[] args) throws IOException {
         long heapBeforeConsuming = JvmUsage.liveHeapBytes();
-        try (BenchmarkConsumer consumer = new BenchmarkConsumer(
-                Paths.get(args[0]), Integer.parseInt(args[1]), TargetRegistry.valueOf(args[2]))) {
+        try (BenchmarkConsumer consumer = new BenchmarkConsumer(Paths.get(args[0]), Integer.parseInt(args[1]))) {
             System.out.println(STARTED);
             new ConsumerProcess(consumer, heapBeforeConsuming).answerRequests();
         }

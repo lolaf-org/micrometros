@@ -19,7 +19,6 @@ import java.io.IOException;
 
 import io.micrometer.core.instrument.MeterRegistry;
 
-import org.lolaf.micrometros.benchmarks.consumer.ConsumerPlace;
 import org.lolaf.micrometros.benchmarks.consumer.Deployment;
 
 /**
@@ -29,8 +28,8 @@ final class MicrometrosMetrics implements ApplicationMetrics {
 
     private final Deployment deployment;
 
-    MicrometrosMetrics(ConsumerPlace consumerPlace, boolean cachedClock) throws IOException {
-        this.deployment = Deployment.start(consumerPlace, settings -> settings.cachedClock(cachedClock));
+    MicrometrosMetrics() throws IOException {
+        this.deployment = Deployment.start(1, settings -> settings);
     }
 
     @Override

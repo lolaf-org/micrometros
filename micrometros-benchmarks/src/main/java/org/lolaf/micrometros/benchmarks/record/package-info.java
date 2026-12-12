@@ -14,6 +14,6 @@
  * limitations under the License.
  */
 /**
- * The cost of recording, on micrometros and on Micrometer's own registries.
+ * The cost of recording, on micrometros and on Micrometer's Prometheus registry.
  */
 package org.lolaf.micrometros.benchmarks.record;

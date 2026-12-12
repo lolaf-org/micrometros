@@ -31,7 +31,7 @@ import java.util.concurrent.TimeUnit;
 /**
  * The consumer in a process of its own, as the benchmark sees it.
  */
-final class RemoteConsumer implements RunningConsumer {
+public final class RemoteConsumer implements AutoCloseable {
 
     /**
      * The processors the consumer runs on, so that it takes none from the threads measured. Without it, those of
@@ -53,9 +53,9 @@ final class RemoteConsumer implements RunningConsumer {
         this.answers = new BufferedReader(new InputStreamReader(process.getInputStream(), UTF_8));
     }
 
-    static RemoteConsumer start(Path rootDirectory, int recorders, TargetRegistry target) {
+    static RemoteConsumer start(Path rootDirectory, int recorders) {
         try {
-            RemoteConsumer consumer = new RemoteConsumer(new ProcessBuilder(command(rootDirectory, recorders, target))
+            RemoteConsumer consumer = new RemoteConsumer(new ProcessBuilder(command(rootDirectory, recorders))
                     .redirectError(ProcessBuilder.Redirect.INHERIT)
                     .start());
             consumer.awaitStarted();
@@ -65,31 +65,47 @@ final class RemoteConsumer implements RunningConsumer {
         }
     }
 
-    @Override
+    /**
+     * @return the value of a counter of the consumer's health registry, whatever its tags
+     */
     public double healthCount(String counter) {
         return ask(ConsumerRequest.HEALTH_COUNT + " " + counter);
     }
 
-    @Override
+    /**
+     * @return the samples lost, dropped or expired since the start
+     */
+    public long unrecordedSamples() {
+        return (long) (healthCount("micrometros.consumer.samples.lost")
+                + healthCount("micrometros.consumer.samples.dropped")
+                + healthCount("micrometros.consumer.samples.expired"));
+    }
+
+    /**
+     * Has the target registries produce what Prometheus would read.
+     */
     public void scrape() {
         ask(ConsumerRequest.SCRAPE.name());
     }
 
-    @Override
     public long cpuNanos() {
         return (long) ask(ConsumerRequest.CPU_NANOS.name());
     }
 
-    @Override
     public long allocatedBytes() {
         return (long) ask(ConsumerRequest.ALLOCATED_BYTES.name());
     }
 
-    @Override
+    /**
+     * @return the heap its process holds because of what it consumed
+     */
     public long liveHeapBytes() {
         return (long) ask(ConsumerRequest.LIVE_HEAP_BYTES.name());
     }
 
+    /**
+     * Returns once the consumer has stopped.
+     */
     @Override
     public void close() {
         requests.close();
@@ -103,7 +119,7 @@ final class RemoteConsumer implements RunningConsumer {
         }
     }
 
-    private static List<String> command(Path rootDirectory, int recorders, TargetRegistry target) {
+    private static List<String> command(Path rootDirectory, int recorders) {
         List<String> command = new ArrayList<>();
         String cpus = System.getenv(CPUS_VARIABLE);
         if (cpus != null && !cpus.isEmpty()) {
@@ -115,8 +131,7 @@ final class RemoteConsumer implements RunningConsumer {
                 "-cp", System.getProperty("java.class.path"),
                 ConsumerProcess.class.getName(),
                 rootDirectory.toString(),
-                Integer.toString(recorders),
-                target.name()));
+                Integer.toString(recorders)));
         return command;
     }
 

@@ -14,6 +14,6 @@
  * limitations under the License.
  */
 /**
- * What an application pays for its metrics in heap and processor time, rather than per recording.
+ * Applications that record at a fixed rate: what their metrics cost them, and how much their consumer can read.
  */
 package org.lolaf.micrometros.benchmarks.application;

@@ -16,81 +16,43 @@
 package org.lolaf.micrometros.benchmarks.consumer;
 
 import java.io.IOException;
-import java.io.UncheckedIOException;
-import java.nio.file.Files;
-import java.nio.file.Path;
-import java.util.Comparator;
-import java.util.List;
 import java.util.function.UnaryOperator;
-import java.util.stream.Collectors;
-import java.util.stream.Stream;
 
 import lombok.AccessLevel;
 import lombok.Getter;
 import lombok.RequiredArgsConstructor;
 
-import org.lolaf.micrometros.core.session.RootDirectory;
 import org.lolaf.micrometros.registry.MicrometrosMeterRegistry;
-import org.lolaf.micrometros.registry.MicrometrosSettings;
 import org.lolaf.micrometros.registry.MicrometrosSettings.MicrometrosSettingsBuilder;
 
 /**
- * A producer and its consumer, alone in a root directory deleted with them.
+ * A producer in this JVM, and its consumer in another process.
  */
 @RequiredArgsConstructor(access = AccessLevel.PRIVATE)
 public final class Deployment implements AutoCloseable {
 
-    @Getter
-    private final Path rootDirectory;
+    private final BenchmarkProducer producer;
 
     @Getter
-    private final MicrometrosMeterRegistry registry;
+    private final RemoteConsumer consumer;
 
-    @Getter
-    private final RunningConsumer consumer;
-
-    public static Deployment start(ConsumerPlace consumerPlace, UnaryOperator<MicrometrosSettingsBuilder> customization)
+    public static Deployment start(int recorders, UnaryOperator<MicrometrosSettingsBuilder> customization)
             throws IOException {
-        return start(consumerPlace, 1, TargetRegistry.PROMETHEUS, customization);
+        BenchmarkProducer producer = BenchmarkProducer.start(customization);
+        return new Deployment(producer, RemoteConsumer.start(producer.rootDirectory(), recorders));
     }
 
-    public static Deployment start(
-            ConsumerPlace consumerPlace,
-            int recorders,
-            TargetRegistry target,
-            UnaryOperator<MicrometrosSettingsBuilder> customization)
-            throws IOException {
-        Path rootDirectory = Files.createTempDirectory(RootDirectory.byDefault().getParent(), "micrometros-benchmark-");
-        RunningConsumer consumer = consumerPlace.start(rootDirectory, recorders, target);
-        MicrometrosMeterRegistry registry = new MicrometrosMeterRegistry(customization
-                .apply(MicrometrosSettings.builder().applicationName("benchmark").rootDirectory(rootDirectory))
-                .build());
-        return new Deployment(rootDirectory, registry, consumer);
+    public MicrometrosMeterRegistry registry() {
+        return producer.registry();
     }
 
     public long sharedMemoryBytes() throws IOException {
-        try (Stream<Path> files = Files.walk(rootDirectory)) {
-            return files.filter(Files::isRegularFile).mapToLong(Deployment::size).sum();
-        }
+        return producer.sharedMemoryBytes();
     }
 
     @Override
     public void close() throws IOException {
         consumer.close();
-        registry.close();
-        try (Stream<Path> files = Files.walk(rootDirectory)) {
-            List<Path> deepestFirst = files.sorted(Comparator.reverseOrder()).collect(Collectors.toList());
-            for (Path file : deepestFirst) {
-                Files.delete(file);
-            }
-        }
-    }
-
-    private static long size(Path file) {
-        try {
-            return Files.size(file);
-        } catch (IOException e) {
-            throw new UncheckedIOException(e);
-        }
+        producer.close();
     }
 }

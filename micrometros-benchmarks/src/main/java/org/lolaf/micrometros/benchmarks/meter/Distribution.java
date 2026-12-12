@@ -20,7 +20,7 @@ import io.micrometer.core.instrument.Timer;
 
 /**
  * The statistics a timer or a summary keeps of its samples. Buckets and percentiles are never asked for together:
- * Prometheus would then export the buckets only, and OTLP keep nothing else.
+ * Prometheus would then export the buckets only.
  */
 public enum Distribution {
 
