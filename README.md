@@ -3,6 +3,7 @@
 [![build](https://github.com/lolaf-org/micrometros/actions/workflows/build.yml/badge.svg)](https://github.com/lolaf-org/micrometros/actions/workflows/build.yml)
 [![Quality gate status](https://sonarcloud.io/api/project_badges/measure?project=lolaf-org_micrometros&metric=alert_status)](https://sonarcloud.io/summary/new_code?id=lolaf-org_micrometros)
 [![License](https://img.shields.io/badge/license-Apache%202.0-blue.svg)](LICENSE.txt)
+[![Documentation](https://img.shields.io/badge/docs-micrometros.lolaf.org-blue.svg)](https://micrometros.lolaf.org/)
 
 **A Micrometer registry for low-latency Java applications.** Your application only records its measurements; another JVM
 computes the metrics, stores them and exports them.
@@ -113,6 +114,8 @@ Micrometros is available on [Maven Central](https://central.sonatype.com/artifac
 - [The examples](micrometros-examples/README.md) are complete programs to run and to copy from.
 
 ## Documentation
+
+Also published at [micrometros.lolaf.org](https://micrometros.lolaf.org/).
 
 - [Getting started](docs/getting-started.md): from the Maven dependency to your first metrics in Prometheus
 - [Spring Boot](docs/spring-boot.md): recording in a Spring Boot application
