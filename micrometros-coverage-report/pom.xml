@@ -16,6 +16,12 @@
         module's code exercised by another module's tests counts. Ships nothing.
     </description>
 
+    <properties>
+        <sonar.skip>true</sonar.skip>
+        <maven.deploy.skip>true</maven.deploy.skip>
+        <maven.javadoc.skip>true</maven.javadoc.skip>
+    </properties>
+
     <!-- A module is reported only once it is listed here -->
     <dependencies>
         <dependency>
