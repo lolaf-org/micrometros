@@ -4,7 +4,7 @@
     <parent>
         <groupId>org.lolaf.micrometros</groupId>
         <artifactId>micrometros-parent</artifactId>
-        <version>0.9.0-SNAPSHOT</version>
+        <version>0.9.0</version>
     </parent>
 
     <artifactId>micrometros-examples</artifactId>
