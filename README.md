@@ -19,9 +19,9 @@ This is what it changes for an application with 1,000 timers that publish percen
 
 | In your application | Micrometer's Prometheus registry | Micrometros |
 |---|---|---|
-| Memory allocated by the metrics | 227 KiB per second | **none** |
+| Memory allocated by the metrics | 242 KiB per second | **none** |
 | Heap used | 39 MiB | **1 MiB** |
-| Processor time | 132 ms per second | **28 ms per second** |
+| Processor time | 50 ms per second | **17 ms per second** |
 
 Without metrics, the application takes 15 ms of processor time a second. [Performance](docs/performance.md) has all
 the measurements: the other kinds of timers, and what the consumer uses.
@@ -88,8 +88,9 @@ If your application is not sensitive to latency, choose one of Micrometer's own 
 
 ## What it costs
 
-- **The work is moved, not removed.** The two JVMs together use as much processor time as Micrometer's Prometheus
-  registry alone with percentiles, and more with cheaper timers.
+- **The work is moved, not removed.** The two JVMs together use [more processor
+  time](docs/performance.md#what-both-jvms-pay-together) than Micrometer's Prometheus registry alone: 65 ms a second
+  instead of 50 in the example above.
 - **Samples can be lost.** Recording never waits, so if the consumer falls too far behind, either the oldest or the
   newest samples are dropped, [as you configure](docs/settings.md#fullringpolicy-which-samples-to-lose): the oldest by
   default. The consumer counts them. Counters never lose anything.

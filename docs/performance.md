@@ -1,7 +1,7 @@
 # Performance
 
 Micrometros against Micrometer's own Prometheus registry, with the consumer in another process, on cores of its own.
-Measured on a laptop with an Intel Core Ultra 5 125U, on Linux and Java 21. Absolute figures depend on the machine:
+Measured on a 5 GHz processor, on Linux and Java 21. Absolute figures depend on the machine:
 compare the columns, then [measure on yours](#measuring-on-yours).
 
 ## What is measured
@@ -25,26 +25,28 @@ alone, with no metrics, takes 0.7 MiB of heap and 15 ms of processor time a seco
 processor time a second is 1% of a core.
 
 Each case was measured five times, for a minute after a minute of warm-up. The tables give the median, and the range
-of the processor times, which vary from one run to the next. Heap and allocation hardly vary.
+of the processor times. Heap and allocation hardly vary.
 
 | In the application | Kind of timer | Prometheus registry | Micrometros |
 |---|---|---|---|
-| Heap | basic | 1.3 MiB | **1.1 MiB** |
-| | with buckets | 2.6 MiB | **1.1 MiB** |
-| | with percentiles | 39.2 MiB | **1.1 MiB** |
-| Allocated | basic | 98 KiB/s | **0** |
-| | with buckets | 2,582 KiB/s | **0** |
-| | with percentiles | 227 KiB/s | **0** |
-| Processor time | basic | 31 ms/s (29 to 45) | **25 ms/s** (24 to 28) |
-| | with buckets | 54 ms/s (45 to 87) | **23 ms/s** (19 to 29) |
-| | with percentiles | 132 ms/s (106 to 172) | **28 ms/s** (24 to 43) |
+| Heap | basic | 1.2 MiB | **0.8 MiB** |
+| | with buckets | 2.6 MiB | **0.8 MiB** |
+| | with percentiles | 39.2 MiB | **0.8 MiB** |
+| Allocated | basic | 97 KiB/s | **0** |
+| | with buckets | 2,583 KiB/s | **0** |
+| | with percentiles | 242 KiB/s | **0** |
+| Processor time | basic | 20 ms/s (19 to 21) | **17 ms/s** (17 to 17) |
+| | with buckets | 28 ms/s (27 to 28) | **17 ms/s** (17 to 18) |
+| | with percentiles | 50 ms/s (49 to 51) | **17 ms/s** (17 to 17) |
+
+**Without the application's own 15 ms**, the metrics take 2 ms a second with Micrometros, whatever the kind of timer,
+against 5, 12 and 34 with the Prometheus registry.
 
 Micrometros also takes 4.3 MiB of shared memory, outside the heap.
 
 Timers with buckets allocate the most with Prometheus because each export writes out all of their buckets.
 
-With Micrometros, the kind of timer makes no difference to the application, which writes the same sample for each: the
-differences between its three rows are within the variation from one run to the next.
+With Micrometros, the kind of timer makes no difference to the application, which writes the same sample for each.
 
 ## What both JVMs pay together
 
@@ -53,16 +55,19 @@ their total, against that of an application that uses the Prometheus registry an
 
 | Kind of timer | Prometheus registry | Micrometros: producer | Micrometros: consumer | Micrometros: total |
 |---|---|---|---|---|
-| basic | 31 ms/s | 25 ms/s | 23 ms/s | **48 ms/s** |
-| with buckets | 54 ms/s | 23 ms/s | 38 ms/s | **61 ms/s** |
-| with percentiles | 132 ms/s | 28 ms/s | 108 ms/s | **136 ms/s** |
+| basic | 20 ms/s | 17 ms/s | 16 ms/s | **33 ms/s** |
+| with buckets | 28 ms/s | 17 ms/s | 23 ms/s | **40 ms/s** |
+| with percentiles | 50 ms/s | 17 ms/s | 48 ms/s | **65 ms/s** |
 
-In total, Micrometros takes more processor time than the Prometheus registry: about the same with percentiles, where
-the histograms cost the most, and up to 17 ms a second more with the cheaper timers, as the consumer has its own fixed
-cost. The consumer's times vary little from one run to the next (by 1 to 5 ms/s); the Prometheus registry's vary a lot,
-as the ranges above show.
+**In total, Micrometros takes more processor time than the Prometheus registry**: 13 to 15 ms a second more, for the
+consumer's own fixed cost and for reading the samples. What you gain is where this time is spent: not in your
+application.
 
 The histograms move to the consumer too: with percentiles, its heap is 40 MiB.
+
+These figures were measured before the consumer wrote the timers' values back for [your application to
+read](settings.md#snapshotinterval-reading-your-own-timers), which takes it 1 to 2 ms a second more with percentiles,
+at the default interval.
 
 ## What a recording takes
 
@@ -70,15 +75,16 @@ Time of one `timer.record(...)`, by one thread, then by two threads recording th
 
 | Kind of timer | Prometheus registry | Micrometros | with the cached clock |
 |---|---|---|---|
-| basic | 24 ns, then 30 | **22 ns, then 22** | **7 ns, then 7** |
-| with buckets | 61 ns, then 166 | the same | the same |
-| with percentiles | 128 ns, then 518 | the same | the same |
+| basic | 22 ns, then 23 | **21 ns, then 21** | **7 ns, then 7** |
+| with buckets | 41 ns, then 93 | **21 ns, then 21** | **7 ns, then 7** |
+| with percentiles | 66 ns, then 240 | **21 ns, then 21** | **7 ns, then 7** |
 
-- **The kind of timer makes no difference** to Micrometros: the consumer updates the histograms. Nor do the other
-  threads, as each has its ring. (Measured for all three with the cached clock, for the first with both.)
+- **Neither the kind of timer nor the other threads make a difference** to Micrometros: the consumer updates the
+  histograms, and each thread has its ring.
 - **Two thirds of it is reading the clock**, to give each sample its time. The `cachedClock` setting has a thread read
   it every 10 ms instead. It is off by default; the durations you record are exact either way.
-- A counter takes 4 ns, against 9.
+- **Counters are no faster**: 4 ns, against 3 with the Prometheus registry.
+- **No recording allocates**, with either registry.
 
 ## How much the consumer can read
 
@@ -87,8 +93,10 @@ The samples a second that a consumer feeding a Prometheus registry can process, 
 | Kind of timer | 1 recorder, the default | 2 recorders | 4 recorders |
 |---|---|---|---|
 | basic | over 16 million | over 16 million | over 16 million |
-| with buckets | about 11 million | over 16 million | over 16 million |
-| with percentiles | about 2 million | about 4.5 million | about 8.5 million |
+| with buckets | over 16 million | over 16 million | over 16 million |
+| with percentiles | over 6 million | about 15 million | over 16 million |
+
+16 million is the most we sent, from 4 threads.
 
 Raise its `recorders` setting beyond that. [Its metrics](monitoring.md#metrics) tell when.
 

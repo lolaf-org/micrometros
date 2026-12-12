@@ -128,9 +128,9 @@ The exporters have [their own settings](exporters.md).
 
 ### `recorders`: when one thread is not enough
 
-By default, one thread reads the samples and computes the metrics. It can process about 2 million samples a second from
-timers with percentiles, 11 million from timers with buckets, and over 16 million from basic ones: see [what these
-are](performance.md#what-is-measured).
+By default, one thread reads the samples and computes the metrics. On [our
+machine](performance.md#how-much-the-consumer-can-read), it can process over 6 million samples a second from timers with
+percentiles, and over 16 million from the others. A slower processor handles fewer.
 
 Above that, or when `micrometros.consumer.reader.busy` nears one second per second, use 2 recorders or more:
 [each one adds about as much](performance.md#how-much-the-consumer-can-read). They need free cores. If
