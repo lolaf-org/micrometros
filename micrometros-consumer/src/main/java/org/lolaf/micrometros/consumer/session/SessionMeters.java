@@ -27,6 +27,7 @@ import lombok.extern.slf4j.Slf4j;
 import org.lolaf.micrometros.consumer.meter.TargetCounter;
 import org.lolaf.micrometros.consumer.meter.TargetMeter;
 import org.lolaf.micrometros.consumer.meter.TargetMeters;
+import org.lolaf.micrometros.consumer.snapshot.SessionSnapshots;
 import org.lolaf.micrometros.core.catalog.MeterDefinition;
 
 /**
@@ -39,6 +40,7 @@ public final class SessionMeters {
 
     private final Path directory;
     private final TargetMeters targetMeters;
+    private final SessionSnapshots snapshots;
     private final long startTimeMillis;
     private final SampleClock sampleClock;
     private final int recorderIndex;
@@ -48,11 +50,13 @@ public final class SessionMeters {
     SessionMeters(
             Path directory,
             TargetMeters targetMeters,
+            SessionSnapshots snapshots,
             long startTimeMillis,
             SampleClock sampleClock,
             int recorderIndex) {
         this.directory = directory;
         this.targetMeters = targetMeters;
+        this.snapshots = snapshots;
         this.startTimeMillis = startTimeMillis;
         this.sampleClock = sampleClock;
         this.recorderIndex = recorderIndex;
@@ -75,6 +79,7 @@ public final class SessionMeters {
         if (meter instanceof TargetCounter) {
             counters.add((TargetCounter) meter);
         }
+        meter.distribution().ifPresent(distribution -> snapshots.add(meterIndex, definition, distribution));
     }
 
     /**
@@ -101,6 +106,7 @@ public final class SessionMeters {
         removed.catchUp();
         meters[meterIndex] = null;
         counters.remove(removed);
+        snapshots.remove(meterIndex);
         for (Meter meter : removed.meters()) {
             if (!heldByAnotherIndex(meter)) {
                 targetMeters.remove(meter);

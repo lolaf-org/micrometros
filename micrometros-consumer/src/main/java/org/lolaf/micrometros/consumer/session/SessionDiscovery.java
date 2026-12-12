@@ -32,6 +32,8 @@ import lombok.extern.slf4j.Slf4j;
 
 import org.lolaf.micrometros.consumer.RegistryFactory;
 import org.lolaf.micrometros.consumer.meter.TargetMeters;
+import org.lolaf.micrometros.consumer.snapshot.SessionSnapshots;
+import org.lolaf.micrometros.consumer.snapshot.SnapshotScheduler;
 import org.lolaf.micrometros.core.catalog.CatalogReader;
 import org.lolaf.micrometros.core.counter.CounterRowsReader;
 import org.lolaf.micrometros.core.memory.MappedFileMemoryProvider;
@@ -41,6 +43,7 @@ import org.lolaf.micrometros.core.ring.RingSetReader;
 import org.lolaf.micrometros.core.session.SessionDirectories;
 import org.lolaf.micrometros.core.session.SessionFile;
 import org.lolaf.micrometros.core.session.SessionLock;
+import org.lolaf.micrometros.core.snapshot.SnapshotRowsWriter;
 
 /**
  * Finds the sessions of the root directory not taken up yet. A session another consumer holds, or whose producer
@@ -55,6 +58,7 @@ public final class SessionDiscovery {
     private final RegistryFactory registryFactory;
     private final MeterRegistry healthRegistry;
     private final Recording recording;
+    private final SnapshotScheduler snapshotScheduler;
     private final Clock clock;
     private final Set<Path> takenUpOrRefused;
     private int nextSessionNumber;
@@ -65,12 +69,14 @@ public final class SessionDiscovery {
             RegistryFactory registryFactory,
             MeterRegistry healthRegistry,
             Recording recording,
+            SnapshotScheduler snapshotScheduler,
             Clock clock) {
         this.rootDirectory = rootDirectory;
         this.maxSampleAgeMillis = maxSampleAge.toMillis();
         this.registryFactory = registryFactory;
         this.healthRegistry = healthRegistry;
         this.recording = recording;
+        this.snapshotScheduler = snapshotScheduler;
         this.clock = clock;
         this.takenUpOrRefused = new HashSet<>();
         this.nextSessionNumber = 0;
@@ -147,15 +153,18 @@ public final class SessionDiscovery {
         CatalogReader catalog = CatalogReader.open(memory);
         CounterRowsReader counterRows = new CounterRowsReader(memory, file.ringCount());
         PolledRowsReader polledRows = new PolledRowsReader(memory);
+        SessionSnapshots snapshots =
+                new SessionSnapshots(directory, new SnapshotRowsWriter(memory), file.snapshotInterval());
         SampleClock sampleClock = new SampleClock(
                 Math.max(file.startTimeMillis(), clock.wallTime() - maxSampleAgeMillis), recording.progress());
         MeterRegistry targetRegistry = registryFactory.create(file.identity(), sampleClock);
         SessionTarget target = new SessionTarget(nextSessionNumber++, directory, file.startTimeMillis(),
-                new TargetMeters(targetRegistry, counterRows, polledRows), sampleClock,
+                new TargetMeters(targetRegistry, counterRows, polledRows), snapshots, sampleClock,
                 recording.progress().recorderCount());
         SessionDrain drain =
                 new SessionDrain(catalog, rings, target, recording, file.startTimeMillis(), maxSampleAgeMillis);
         SessionHealth health = new SessionHealth(healthRegistry, file, drain, sampleClock, clock);
+        snapshots.start(snapshotScheduler);
         return new ConsumedSession(directory, file, consumerLock, drain, target, health);
     }
 

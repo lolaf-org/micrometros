@@ -96,8 +96,8 @@ If your application is not sensitive to latency, choose one of Micrometer's own 
 - **Only Micrometer registries that export totals can be used**, such as Prometheus's, and OTLP's by default. Those that
   export the change since the last time, such as Datadog's, cannot.
 - **Both JVMs run on the same machine**, since they share memory. Micrometros is tested on Linux x86.
-- **Your application cannot read its own timers and distribution summaries**: their count, total and maximum read as
-  zero there. Only the consumer has the values.
+- **Your application reads its own timers and distribution summaries with a delay**: the consumer computes their values
+  and writes them back every 10 seconds [by default](docs/settings.md#snapshotinterval-reading-your-own-timers).
 - **Gauges are read by a thread in your application**, as only it can, once a second [by
   default](docs/settings.md#pollinginterval-how-often-gauges-are-read). Function counters, function timers and long task
   timers too.

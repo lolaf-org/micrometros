@@ -44,6 +44,7 @@ class MeterDefinitionCodec {
         }
         write(distributionOf(definition), payload);
         payload.putDouble(definition.scale());
+        payload.putOptional(definition.snapshotRowIndex(), payload::putInt);
     }
 
     static MeterDefinition read(PayloadReader payload) {
@@ -60,7 +61,10 @@ class MeterDefinitionCodec {
         if (type.polled()) {
             return definition.polledRowIndex(payload.getInt()).build();
         }
-        return definition.distribution(readDistribution(payload)).scale(payload.getDouble()).build();
+        return definition.distribution(readDistribution(payload))
+                .scale(payload.getDouble())
+                .snapshotRowIndex(payload.getOptional(payload::getInt))
+                .build();
     }
 
     private static DistributionDefinition distributionOf(MeterDefinition definition) {

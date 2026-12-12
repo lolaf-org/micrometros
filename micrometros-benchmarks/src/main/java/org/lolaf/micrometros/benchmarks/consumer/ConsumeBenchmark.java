@@ -44,6 +44,7 @@ import org.lolaf.micrometros.benchmarks.record.Samples;
 import org.lolaf.micrometros.consumer.recording.DirectRecording;
 import org.lolaf.micrometros.consumer.session.ConsumedSession;
 import org.lolaf.micrometros.consumer.session.SessionDiscovery;
+import org.lolaf.micrometros.consumer.snapshot.SnapshotScheduler;
 
 /**
  * What the consumer's reader thread costs, without dispatch: to consume a sample, and to look at rings that hold
@@ -80,7 +81,7 @@ public class ConsumeBenchmark {
 
     @Setup
     public void setUp() throws IOException {
-        producer = BenchmarkProducer.start(settings -> settings);
+        producer = BenchmarkProducer.start(settings -> settings.snapshotInterval(Duration.ZERO));
         timers = new ArrayList<>();
         for (int number = 0; number < timerCount; number++) {
             Timer.Builder timer = Timer.builder("timer").tag("number", Integer.toString(number));
@@ -94,6 +95,7 @@ public class ConsumeBenchmark {
                 (identity, sampleClock) -> target.create(sampleClock),
                 new SimpleMeterRegistry(),
                 recording,
+                new SnapshotScheduler(),
                 Clock.SYSTEM).takeUpNewSessions().get(0);
         recording.sessionTakenUp(session.target());
     }

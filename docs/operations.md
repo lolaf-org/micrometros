@@ -25,7 +25,9 @@ What to expect when something stops, and how to upgrade. To know when it happens
   default](settings.md#ringcapacity-what-a-ring-can-hold). Those older than a minute are not counted, however.
 
 When it is back, the count and the total of each timer start again from zero, as if the application had restarted.
-Queries such as Prometheus's `rate()` allow for that.
+Queries such as Prometheus's `rate()` allow for that. What your application
+[reads of its own timers](settings.md#snapshotinterval-reading-your-own-timers) stops changing while the consumer is
+stopped, then starts again from zero too.
 
 ## Upgrading
 
@@ -56,6 +58,7 @@ it started. With the default settings, it takes about 5 MB of shared memory:
 | `catalog-*` | The names and tags of the meters | 0.3 MB, plus as much again each time it fills up |
 | `counters-*` | The counters | 0.3 MB for every 512 |
 | `polled-*` | The last values of the gauges and of [the meters read like them](settings.md#pollinginterval-how-often-gauges-are-read) | 16 KB for every 512 |
+| `snapshots-*` | The last values of the timers and distribution summaries, [for your application to read](settings.md#snapshotinterval-reading-your-own-timers) | 32 KB for every 512, or for every 256 with up to 4 percentiles |
 | `session` | What application it is | |
 | `producer.lock`, `consumer.lock` | Who is alive | |
 

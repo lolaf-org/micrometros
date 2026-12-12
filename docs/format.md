@@ -20,6 +20,7 @@ so on are added if it exists already.
 | `catalog-0`, `catalog-1`... | the first at the start, the others when the last is full | the application |
 | `counters-0`, `counters-1`... | with the first counter, then when the last is full | the application |
 | `polled-0`, `polled-1`... | with the first polled meter, then when the last is full | the application |
+| `snapshots-0`, `snapshots-1`... | with the first timer or distribution summary, then when the last is full. Never if the snapshot interval is 0 | the consumer |
 | `session` | last | the application |
 | `consumer.lock` | by the consumer | nobody: the consumer holds its lock while it reads the session |
 
@@ -41,7 +42,7 @@ Each file starts with a header of one cache line:
 |---|---|---|
 | 0 | int | `0x4D4D5453`. Read reversed, the file comes from a machine of the other byte order |
 | 4 | int | The format version: 1 |
-| 8 | int | The kind of file: 1 `rings`, 2 `counters`, 3 `session`, 4 `catalog`, 5 `polled` |
+| 8 | int | The kind of file: 1 `rings`, 2 `counters`, 3 `session`, 4 `catalog`, 5 `polled`, 6 `snapshots` |
 
 Two files hold **payloads**: values one after the other, without alignment.
 
@@ -63,8 +64,9 @@ Two files hold **payloads**: values one after the other, without alignment.
 | 80 | long | The process id |
 | 88 | int | The number of rings, the shared one included |
 | 92 | int | The capacity of a ring, in samples: a power of two, 4 or more |
-| 96 | int | The length of the payload |
-| 100 | payload | The application's name (string), its instance's (string), its attributes (map) |
+| 96 | long | The snapshot interval, in nanoseconds: 0 if the application wants no snapshots |
+| 104 | int | The length of the payload |
+| 108 | payload | The application's name (string), its instance's (string), its attributes (map) |
 
 The state is written last, with release semantics, and read with acquire.
 
@@ -118,8 +120,8 @@ The payload of a meter added:
    - **types 4 to 8**, the polled meters: its row in the `polled` files (int);
    - **a timer or a distribution summary**: percentiles (list), percentile precision (optional int), percentile
      histogram (optional boolean), service level objectives (list), expected minimum and maximum (optional float64),
-     expiry in nanoseconds (optional long), buffer length (optional int), scale (float64, 1 for a timer): the
-     consumer multiplies each value by it.
+     expiry in nanoseconds (optional long), buffer length (optional int), scale (float64, 1 for a timer), by which the
+     consumer multiplies each value, then its row in the `snapshots` files (optional int).
 
 A setting the application did not give is absent, and the consumer's registry applies its own default.
 
@@ -146,6 +148,30 @@ After the header, 512 rows of 4 float64, one row for each meter that a thread of
 
 The fourth is unused. Rows are numbered from one file to the next, and never given twice. A meter enters the catalog
 after its first values are written.
+
+## `snapshots-N`
+
+The statistics of each timer and distribution summary, which the consumer computes and the application reads. After the
+header, 512 cache lines. A row takes as many whole lines as it needs, all in one file, and is numbered by its first line.
+Lines are numbered from one file to the next, and never given twice.
+
+With `p` the number of percentiles in the meter's catalog event:
+
+| Offset in the row | Type | Content |
+|---|---|---|
+| 0 | long | The version: the snapshots written so far |
+| 8 | 24 + 8 × p bytes | The snapshot of the last even version |
+| 32 + 8 × p | 24 + 8 × p bytes | The snapshot of the last odd version |
+
+A snapshot is the count (long), the total, the maximum (float64), then the value of each percentile (float64), in the
+order of the catalog. A timer's are in nanoseconds. A percentile the consumer does not compute is `NaN`.
+
+- **Writing**: the snapshot of the next version, in the place of the one before last, then the version with release
+  semantics. Its values must not become visible before the previous version.
+- **Reading**: the version with acquire semantics, then its snapshot, then the version again: if it changed, start over.
+
+A consumer that stops while it writes therefore leaves the last snapshot whole, and the next one goes on from its
+version.
 
 ## Changing the format
 

@@ -23,6 +23,7 @@ Given to `MicrometrosSettings.builder()`:
 | `cachedClock` | `false` | [Faster recording](#cachedclock-recording-faster), with less precise sample times |
 | `cachedClockPrecision` | 10 ms | How late a sample's time can be with the cached clock |
 | `pollingInterval` | 1 s | [How often gauges are read](#pollinginterval-how-often-gauges-are-read), and the other meters like them |
+| `snapshotInterval` | 10 s | [How often your application gets the values of its own timers](#snapshotinterval-reading-your-own-timers) |
 
 `rootDirectory` is the system's temporary directory, plus `micrometros`, on a machine without `/dev/shm`.
 
@@ -90,6 +91,23 @@ gauges, function counters, function timers and long task timers. Without any of 
 
 Long task timers are exported with their active tasks, the total duration of these and the longest one, without
 percentiles or a histogram: if you ask for them, the application logs a warning.
+
+### `snapshotInterval`: reading your own timers
+
+The consumer computes the statistics of your timers and distribution summaries. At this interval, it also writes them
+back to shared memory, where your application reads them: `count()`, `totalTime()`, `max()`, `takeSnapshot()`, or Spring
+Boot's `/actuator/metrics`.
+
+- **They are up to one interval old**: a `count()` right after a `record()` does not include it yet.
+- **They come from the consumer.** Without one they are zero, and when it stops they keep their last values. When it
+  starts again, the count and the total start again from zero, as in what it exports.
+- **They are those its Micrometer registry computes**, the percentiles you asked for included. Only the histogram is
+  missing: `histogramCounts()` is empty.
+- **The consumer does the work**, on a thread of its own: about 15 ms of processor time each time for 1,000 timers with
+  percentiles, far less without. Your threads do nothing for it. Each timer takes 64 bytes of shared memory, 128 with
+  up to 4 percentiles.
+
+`Duration.ZERO` turns it off, if your application never reads its timers.
 
 ## The consumer's
 

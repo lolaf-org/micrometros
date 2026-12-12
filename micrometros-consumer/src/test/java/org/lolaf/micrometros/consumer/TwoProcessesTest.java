@@ -94,6 +94,8 @@ class TwoProcessesTest {
             assertThat(producer.isAlive()).isTrue();
 
             assertExports(producer.stopRecording());
+            await().atMost(WAIT).untilAsserted(
+                    () -> assertThat(producer.readSampleCount()).isEqualTo(exportedSamples()));
 
             assertThat(producer.stop()).isZero();
         }

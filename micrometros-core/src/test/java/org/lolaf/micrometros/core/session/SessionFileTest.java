@@ -20,6 +20,7 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import java.nio.ByteBuffer;
 import java.nio.file.Path;
+import java.time.Duration;
 import java.util.Map;
 
 import org.junit.jupiter.api.Test;
@@ -59,6 +60,7 @@ class SessionFileTest {
         assertThat(opened.ringCount()).isEqualTo(65);
         assertThat(opened.ringCapacity()).isEqualTo(16_384);
         assertThat(opened.fullRingPolicy()).isEqualTo(FullRingPolicy.DROP_NEWEST);
+        assertThat(opened.snapshotInterval()).isEqualTo(Duration.ofMillis(2_500));
     }
 
     @Test
@@ -128,6 +130,7 @@ class SessionFileTest {
                 .ringCount(65)
                 .ringCapacity(16_384)
                 .fullRingPolicy(FullRingPolicy.DROP_NEWEST)
+                .snapshotInterval(Duration.ofMillis(2_500))
                 .build();
         return SessionFile.create(memory(), settings, 1_796_688_000_000L, 4_242L);
     }

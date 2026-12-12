@@ -48,6 +48,7 @@ import lombok.extern.slf4j.Slf4j;
 import org.lolaf.micrometros.core.counter.CounterRow;
 import org.lolaf.micrometros.core.polled.PolledRow;
 import org.lolaf.micrometros.core.session.Session;
+import org.lolaf.micrometros.core.snapshot.SnapshotRow;
 import org.lolaf.micrometros.registry.polling.MeterPoller;
 import org.lolaf.micrometros.registry.ring.RingAssignments;
 import org.lolaf.micrometros.registry.ring.SampleTimes;
@@ -59,6 +60,8 @@ import org.lolaf.micrometros.registry.ring.SampleTimes;
 @Slf4j
 public final class SessionMeterFactory implements MeterFactory {
 
+    private static final double[] NO_PERCENTILES = {};
+
     private final Session session;
     private final RingAssignments rings;
     private final SampleTimes sampleTimes;
@@ -66,6 +69,7 @@ public final class SessionMeterFactory implements MeterFactory {
     private final TimeUnit baseTimeUnit;
     private final MeterPoller poller;
     private final AtomicBoolean failureLogged;
+    private final AtomicBoolean snapshotFailureLogged;
     private final AtomicBoolean longTaskDistributionLogged;
 
     /**
@@ -81,14 +85,18 @@ public final class SessionMeterFactory implements MeterFactory {
         this.baseTimeUnit = baseTimeUnit;
         this.poller = new MeterPoller(session.catalog(), session.polledRows(), pollingInterval);
         this.failureLogged = new AtomicBoolean();
+        this.snapshotFailureLogged = new AtomicBoolean();
         this.longTaskDistributionLogged = new AtomicBoolean();
     }
 
     @Override
     public Timer timer(Meter.Id id, DistributionStatisticConfig distribution) {
         return create(id, NoopTimer::new, () -> {
-            int meterIndex = session.catalog().add(MeterDefinitions.timer(id, distribution));
-            return new MicrometrosTimer(id, meterIndex, rings, sampleTimes, clock, baseTimeUnit);
+            double[] percentiles = percentiles(distribution);
+            SnapshotRow row = snapshotRow(id, percentiles);
+            int meterIndex = session.catalog().add(MeterDefinitions.timer(id, distribution, indexOf(row)));
+            return new MicrometrosTimer(
+                    id, meterIndex, rings, sampleTimes, clock, baseTimeUnit, statistics(row, percentiles));
         });
     }
 
@@ -96,9 +104,12 @@ public final class SessionMeterFactory implements MeterFactory {
     public DistributionSummary distributionSummary(
             Meter.Id id, DistributionStatisticConfig distribution, double scale) {
         return create(id, NoopDistributionSummary::new, () -> {
-            int meterIndex =
-                    session.catalog().add(MeterDefinitions.distributionSummary(id, distribution, scale));
-            return new MicrometrosDistributionSummary(id, meterIndex, rings, sampleTimes);
+            double[] percentiles = percentiles(distribution);
+            SnapshotRow row = snapshotRow(id, percentiles);
+            int meterIndex = session.catalog().add(
+                    MeterDefinitions.distributionSummary(id, distribution, scale, indexOf(row)));
+            return new MicrometrosDistributionSummary(
+                    id, meterIndex, rings, sampleTimes, statistics(row, percentiles));
         });
     }
 
@@ -182,6 +193,38 @@ public final class SessionMeterFactory implements MeterFactory {
         poller.close();
         sampleTimes.close();
         session.close();
+    }
+
+    /**
+     * @return null if the application wants no snapshots, or if there is no place for this one: the meter records all
+     *         the same
+     */
+    private SnapshotRow snapshotRow(Meter.Id id, double[] percentiles) {
+        if (session.file().snapshotInterval().isZero()) {
+            return null;
+        }
+        try {
+            return session.snapshotRows().allocate(percentiles.length);
+        } catch (UncheckedIOException | IllegalArgumentException e) {
+            if (snapshotFailureLogged.compareAndSet(false, true)) {
+                log.warn("Micrometros cannot give the application the statistics of {}: they read as zero here, and are "
+                        + "still exported. It is not logged again for the others", id, e);
+            }
+            return null;
+        }
+    }
+
+    private static MeterStatistics statistics(SnapshotRow row, double[] percentiles) {
+        return row == null ? new NoStatistics() : new ConsumerStatistics(row, percentiles);
+    }
+
+    private static Integer indexOf(SnapshotRow row) {
+        return row == null ? null : row.index();
+    }
+
+    private static double[] percentiles(DistributionStatisticConfig distribution) {
+        double[] percentiles = distribution.getPercentiles();
+        return percentiles == null ? NO_PERCENTILES : percentiles;
     }
 
     private void warnOfDistribution(Meter.Id id, DistributionStatisticConfig distribution) {

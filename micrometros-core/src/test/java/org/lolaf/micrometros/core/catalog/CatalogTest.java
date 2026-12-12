@@ -91,6 +91,26 @@ class CatalogTest {
                 .hasAllNullFieldsOrProperties();
     }
 
+    @ParameterizedTest
+    @EnumSource(names = {"TIMER", "DISTRIBUTION_SUMMARY"})
+    void a_meter_with_snapshots_carries_its_row(MeterType type) {
+        Catalog catalog = Catalog.create(memory(), SEGMENT_SIZE);
+        CollectedEvents events = new CollectedEvents();
+        MeterDefinition withSnapshots = MeterDefinition.builder()
+                .type(type)
+                .name("orders")
+                .distribution(DistributionDefinition.builder().build())
+                .snapshotRowIndex(600)
+                .build();
+
+        catalog.add(withSnapshots);
+        catalog.add(counter("after", 1));
+        CatalogReader.open(memory()).read(events);
+
+        assertThat(events.definitions().get(0)).isEqualTo(withSnapshots);
+        assertThat(events.definitions().get(1).name()).isEqualTo("after");
+    }
+
     @Test
     void a_counter_carries_its_row_and_nothing_it_was_not_given() {
         Catalog catalog = Catalog.create(memory(), SEGMENT_SIZE);

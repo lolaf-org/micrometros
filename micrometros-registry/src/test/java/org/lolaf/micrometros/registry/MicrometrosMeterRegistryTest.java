@@ -314,7 +314,7 @@ class MicrometrosMeterRegistryTest {
     }
 
     @Test
-    void a_timer_and_a_distribution_summary_read_as_zero() {
+    void a_timer_and_a_distribution_summary_read_as_zero_without_a_consumer() {
         MicrometrosMeterRegistry registry = registry();
         Timer timer = registry.timer("order.latency");
         DistributionSummary summary = registry.summary("order.size");
@@ -475,6 +475,10 @@ class MicrometrosMeterRegistryTest {
                         () -> new MicrometrosMeterRegistry(settings().cachedClockPrecision(Duration.ZERO).build()))
                 .isInstanceOf(IllegalArgumentException.class)
                 .hasMessageContaining("precision");
+        assertThatThrownBy(
+                        () -> new MicrometrosMeterRegistry(settings().snapshotInterval(Duration.ofSeconds(-1)).build()))
+                .isInstanceOf(IllegalArgumentException.class)
+                .hasMessage("The snapshot interval must not be negative, not PT-1S");
         assertThatThrownBy(() -> new MicrometrosMeterRegistry(settings().pollingInterval(Duration.ZERO).build()))
                 .isInstanceOf(IllegalArgumentException.class)
                 .hasMessageContaining("polling interval");

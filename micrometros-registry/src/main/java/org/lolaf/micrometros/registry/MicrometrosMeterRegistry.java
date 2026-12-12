@@ -41,8 +41,9 @@ import org.lolaf.micrometros.registry.meter.MeterFactory;
  * A registry whose timers, distribution summaries and counters do nothing on the recording thread but write the
  * value to memory shared with a consumer, which keeps the statistics and exports them.
  *
- * <p>It is write-only: a timer's or a distribution summary's count, total, maximum and snapshot read as zero
- * here, since keeping them would bring their cost back. The other meters read their real values.
+ * <p>A timer's or a distribution summary's count, total, maximum and percentiles are those the consumer last wrote
+ * back, so a few seconds old, and zero without a consumer: see {@link MicrometrosSettings#snapshotInterval()}. Their
+ * histogram is empty here. The other meters read their current values.
  *
  * <p>A thread of the registry reads the gauges, the function meters and the long task timers at an interval, and the
  * consumer exports what it last read.

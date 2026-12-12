@@ -20,6 +20,7 @@ import java.nio.file.Path;
 import lombok.Getter;
 
 import org.lolaf.micrometros.consumer.meter.TargetMeters;
+import org.lolaf.micrometros.consumer.snapshot.SessionSnapshots;
 import org.lolaf.micrometros.core.catalog.MeterDefinition;
 
 /**
@@ -33,6 +34,7 @@ public final class SessionTarget {
     @Getter
     private final int number;
     private final TargetMeters targetMeters;
+    private final SessionSnapshots snapshots;
     private final SessionMeters[] metersByRecorder;
 
     /**
@@ -43,14 +45,16 @@ public final class SessionTarget {
             Path directory,
             long startTimeMillis,
             TargetMeters targetMeters,
+            SessionSnapshots snapshots,
             SampleClock clock,
             int recorderCount) {
         this.number = number;
         this.targetMeters = targetMeters;
+        this.snapshots = snapshots;
         this.metersByRecorder = new SessionMeters[recorderCount];
         for (int recorderIndex = 0; recorderIndex < recorderCount; recorderIndex++) {
             metersByRecorder[recorderIndex] =
-                    new SessionMeters(directory, targetMeters, startTimeMillis, clock, recorderIndex);
+                    new SessionMeters(directory, targetMeters, snapshots, startTimeMillis, clock, recorderIndex);
         }
     }
 
@@ -71,6 +75,10 @@ public final class SessionTarget {
     }
 
     void close() {
-        targetMeters.close();
+        try {
+            snapshots.close();
+        } finally {
+            targetMeters.close();
+        }
     }
 }

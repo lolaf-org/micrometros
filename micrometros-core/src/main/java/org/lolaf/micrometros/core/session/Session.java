@@ -30,6 +30,7 @@ import org.lolaf.micrometros.core.memory.MappedFileMemoryProvider;
 import org.lolaf.micrometros.core.memory.MemoryProvider;
 import org.lolaf.micrometros.core.polled.PolledRows;
 import org.lolaf.micrometros.core.ring.RingSet;
+import org.lolaf.micrometros.core.snapshot.SnapshotRows;
 
 /**
  * One run of a producer, for the producer: its directory under the root directory and the files in it. It holds
@@ -47,6 +48,7 @@ public final class Session implements AutoCloseable {
     private final Catalog catalog;
     private final CounterRows counterRows;
     private final PolledRows polledRows;
+    private final SnapshotRows snapshotRows;
 
     @Getter(AccessLevel.NONE)
     private final SessionLock producerLock;
@@ -73,8 +75,8 @@ public final class Session implements AutoCloseable {
             CounterRows counterRows =
                     new CounterRows(memory, settings.ringCount(), settings.counterRowsPerSegment());
             SessionFile file = SessionFile.create(memory, settings, startTimeMillis, pid);
-            return new Session(
-                    directory, file, rings, catalog, counterRows, new PolledRows(memory), producerLock);
+            return new Session(directory, file, rings, catalog, counterRows, new PolledRows(memory),
+                    new SnapshotRows(memory), producerLock);
         } catch (RuntimeException e) {
             deleteAfterFailure(directory, producerLock, e);
             throw e;

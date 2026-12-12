@@ -21,6 +21,7 @@ import static org.lolaf.micrometros.core.memory.NativeMemory.LONGS;
 import java.io.UncheckedIOException;
 import java.nio.ByteBuffer;
 import java.nio.file.NoSuchFileException;
+import java.time.Duration;
 import java.util.Optional;
 
 import lombok.Getter;
@@ -34,8 +35,8 @@ import org.lolaf.micrometros.core.memory.UnsupportedFormatException;
 import org.lolaf.micrometros.core.ring.FullRingPolicy;
 
 /**
- * The file that describes a session: who the producer is, when it started and the dimensions of its rings.
- * Written once, apart from its state: zero while the producer writes the file, then open, then closed when the
+ * The file that describes a session: who the producer is, when it started, the dimensions of its rings
+ * and how often it wants snapshots. Written once, apart from its state: zero while the producer writes the file, then open, then closed when the
  * producer stops in order.
  */
 public final class SessionFile {
@@ -50,7 +51,8 @@ public final class SessionFile {
     private static final int PID_OFFSET = START_TIME_OFFSET + Long.BYTES;
     private static final int RING_COUNT_OFFSET = PID_OFFSET + Long.BYTES;
     private static final int RING_CAPACITY_OFFSET = RING_COUNT_OFFSET + Integer.BYTES;
-    private static final int IDENTITY_LENGTH_OFFSET = RING_CAPACITY_OFFSET + Integer.BYTES;
+    private static final int SNAPSHOT_INTERVAL_OFFSET = RING_CAPACITY_OFFSET + Integer.BYTES;
+    private static final int IDENTITY_LENGTH_OFFSET = SNAPSHOT_INTERVAL_OFFSET + Long.BYTES;
     private static final int IDENTITY_OFFSET = IDENTITY_LENGTH_OFFSET + Integer.BYTES;
 
     private final ByteBuffer buffer;
@@ -78,6 +80,7 @@ public final class SessionFile {
         LONGS.set(buffer, PID_OFFSET, pid);
         INTS.set(buffer, RING_COUNT_OFFSET, settings.ringCount());
         INTS.set(buffer, RING_CAPACITY_OFFSET, settings.ringCapacity());
+        LONGS.set(buffer, SNAPSHOT_INTERVAL_OFFSET, settings.snapshotInterval().toNanos());
         INTS.set(buffer, IDENTITY_LENGTH_OFFSET, payload.length());
         payload.copyTo(buffer, IDENTITY_OFFSET);
         INTS.setRelease(buffer, STATE_OFFSET, OPEN);
@@ -127,6 +130,13 @@ public final class SessionFile {
 
     public int ringCapacity() {
         return (int) INTS.get(buffer, RING_CAPACITY_OFFSET);
+    }
+
+    /**
+     * @return zero if the producer wants no snapshots
+     */
+    public Duration snapshotInterval() {
+        return Duration.ofNanos((long) LONGS.get(buffer, SNAPSHOT_INTERVAL_OFFSET));
     }
 
     /**

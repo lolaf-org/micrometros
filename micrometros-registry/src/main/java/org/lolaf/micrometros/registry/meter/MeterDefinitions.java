@@ -33,17 +33,27 @@ public class MeterDefinitions {
 
     /**
      * The unit is left out: a timer's is the base time unit of the consumer's registry, not of this one.
+     *
+     * @param snapshotRowIndex null if the consumer writes no snapshots
      */
-    public static MeterDefinition timer(Meter.Id id, DistributionStatisticConfig distribution) {
-        return definition(MeterType.TIMER, id).distribution(distribution(distribution)).build();
+    public static MeterDefinition timer(
+            Meter.Id id, DistributionStatisticConfig distribution, Integer snapshotRowIndex) {
+        return definition(MeterType.TIMER, id)
+                .distribution(distribution(distribution))
+                .snapshotRowIndex(snapshotRowIndex)
+                .build();
     }
 
+    /**
+     * @param snapshotRowIndex null if the consumer writes no snapshots
+     */
     public static MeterDefinition distributionSummary(
-            Meter.Id id, DistributionStatisticConfig distribution, double scale) {
+            Meter.Id id, DistributionStatisticConfig distribution, double scale, Integer snapshotRowIndex) {
         return definition(MeterType.DISTRIBUTION_SUMMARY, id)
                 .baseUnit(id.getBaseUnit())
                 .distribution(distribution(distribution))
                 .scale(scale)
+                .snapshotRowIndex(snapshotRowIndex)
                 .build();
     }
 

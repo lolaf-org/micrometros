@@ -39,6 +39,8 @@ import org.lolaf.micrometros.core.polled.PolledRow;
 import org.lolaf.micrometros.core.polled.PolledRowsReader;
 import org.lolaf.micrometros.core.ring.RingSetReader;
 import org.lolaf.micrometros.core.session.SessionFile;
+import org.lolaf.micrometros.core.snapshot.MeterSnapshot;
+import org.lolaf.micrometros.core.snapshot.SnapshotRowsWriter;
 
 /**
  * Reads the one session of a root directory through its own mappings, as a consumer does.
@@ -59,6 +61,8 @@ public final class ConsumerProbe implements CatalogHandler {
 
     private final PolledRowsReader polledRows;
 
+    private final SnapshotRowsWriter snapshotRows;
+
     private final Map<Integer, MeterDefinition> added;
 
     private final List<Integer> removed;
@@ -72,6 +76,7 @@ public final class ConsumerProbe implements CatalogHandler {
         this.catalog = CatalogReader.open(memory);
         this.counterRows = new CounterRowsReader(memory, file.ringCount());
         this.polledRows = new PolledRowsReader(memory);
+        this.snapshotRows = new SnapshotRowsWriter(memory);
         this.added = new LinkedHashMap<>();
         this.removed = new ArrayList<>();
     }
@@ -110,6 +115,11 @@ public final class ConsumerProbe implements CatalogHandler {
 
     public PolledRow polled(int meterIndex) {
         return polledRows.row(added().get(meterIndex).polledRowIndex());
+    }
+
+    public void writeSnapshot(int meterIndex, MeterSnapshot snapshot) {
+        snapshotRows.row(added().get(meterIndex).snapshotRowIndex(), snapshot.percentileValues().length)
+                .write(snapshot);
     }
 
     @Override

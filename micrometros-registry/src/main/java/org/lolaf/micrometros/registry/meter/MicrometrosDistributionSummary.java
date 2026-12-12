@@ -24,20 +24,27 @@ import org.lolaf.micrometros.registry.ring.RingAssignments;
 import org.lolaf.micrometros.registry.ring.SampleTimes;
 
 /**
- * A distribution summary that writes each amount to the ring of the recording thread and keeps nothing: its
- * count, total, maximum and snapshot read as zero, and are the consumer's to compute.
+ * A distribution summary that writes each amount to the ring of the recording thread and keeps nothing: the
+ * consumer computes its statistics, and writes them back at an interval.
  */
 public final class MicrometrosDistributionSummary extends AbstractMeter implements DistributionSummary, IndexedMeter {
 
     private final int meterIndex;
     private final RingAssignments rings;
     private final SampleTimes sampleTimes;
+    private final MeterStatistics statistics;
 
-    MicrometrosDistributionSummary(Meter.Id id, int meterIndex, RingAssignments rings, SampleTimes sampleTimes) {
+    MicrometrosDistributionSummary(
+            Meter.Id id,
+            int meterIndex,
+            RingAssignments rings,
+            SampleTimes sampleTimes,
+            MeterStatistics statistics) {
         super(id);
         this.meterIndex = meterIndex;
         this.rings = rings;
         this.sampleTimes = sampleTimes;
+        this.statistics = statistics;
     }
 
     @Override
@@ -57,21 +64,21 @@ public final class MicrometrosDistributionSummary extends AbstractMeter implemen
 
     @Override
     public long count() {
-        return 0;
+        return statistics.count();
     }
 
     @Override
     public double totalAmount() {
-        return 0;
+        return statistics.total();
     }
 
     @Override
     public double max() {
-        return 0;
+        return statistics.max();
     }
 
     @Override
     public HistogramSnapshot takeSnapshot() {
-        return HistogramSnapshot.empty(0, 0, 0);
+        return statistics.takeSnapshot();
     }
 }

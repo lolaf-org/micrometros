@@ -29,7 +29,8 @@ public enum FileKind {
     COUNTERS(2),
     SESSION(3),
     CATALOG(4),
-    POLLED(5);
+    POLLED(5),
+    SNAPSHOTS(6);
 
     private final int code;
 }

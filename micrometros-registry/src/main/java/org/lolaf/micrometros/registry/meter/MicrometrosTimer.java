@@ -28,13 +28,14 @@ import io.micrometer.core.instrument.Clock;
 import io.micrometer.core.instrument.Meter;
 import io.micrometer.core.instrument.Timer;
 import io.micrometer.core.instrument.distribution.HistogramSnapshot;
+import io.micrometer.core.instrument.util.TimeUtils;
 
 import org.lolaf.micrometros.registry.ring.RingAssignments;
 import org.lolaf.micrometros.registry.ring.SampleTimes;
 
 /**
- * A timer that writes each duration to the ring of the recording thread and keeps nothing: its count, total,
- * maximum and snapshot read as zero, and are the consumer's to compute.
+ * A timer that writes each duration to the ring of the recording thread and keeps nothing: the consumer computes
+ * its statistics, and writes them back at an interval.
  */
 public final class MicrometrosTimer extends AbstractMeter implements Timer, IndexedMeter {
 
@@ -43,6 +44,7 @@ public final class MicrometrosTimer extends AbstractMeter implements Timer, Inde
     private final SampleTimes sampleTimes;
     private final Clock clock;
     private final TimeUnit baseTimeUnit;
+    private final MeterStatistics statistics;
 
     MicrometrosTimer(
             Meter.Id id,
@@ -50,13 +52,15 @@ public final class MicrometrosTimer extends AbstractMeter implements Timer, Inde
             RingAssignments rings,
             SampleTimes sampleTimes,
             Clock clock,
-            TimeUnit baseTimeUnit) {
+            TimeUnit baseTimeUnit,
+            MeterStatistics statistics) {
         super(id);
         this.meterIndex = meterIndex;
         this.rings = rings;
         this.sampleTimes = sampleTimes;
         this.clock = clock;
         this.baseTimeUnit = baseTimeUnit;
+        this.statistics = statistics;
     }
 
     @Override
@@ -143,17 +147,17 @@ public final class MicrometrosTimer extends AbstractMeter implements Timer, Inde
 
     @Override
     public long count() {
-        return 0;
+        return statistics.count();
     }
 
     @Override
     public double totalTime(TimeUnit unit) {
-        return 0;
+        return TimeUtils.nanosToUnit(statistics.total(), unit);
     }
 
     @Override
     public double max(TimeUnit unit) {
-        return 0;
+        return TimeUtils.nanosToUnit(statistics.max(), unit);
     }
 
     @Override
@@ -163,7 +167,7 @@ public final class MicrometrosTimer extends AbstractMeter implements Timer, Inde
 
     @Override
     public HistogramSnapshot takeSnapshot() {
-        return HistogramSnapshot.empty(0, 0, 0);
+        return statistics.takeSnapshot();
     }
 
     private void recordSince(long start) {

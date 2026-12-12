@@ -106,6 +106,10 @@ class MeterFactories {
         }
         requirePositive("The precision of the cached clock", settings.cachedClockPrecision());
         requirePositive("The polling interval", settings.pollingInterval());
+        if (settings.snapshotInterval().isNegative()) {
+            throw new IllegalArgumentException(
+                    "The snapshot interval must not be negative, not " + settings.snapshotInterval());
+        }
         return SessionSettings.builder()
                 .rootDirectory(settings.rootDirectory())
                 .identity(ProducerIdentity.builder()
@@ -118,6 +122,7 @@ class MeterFactories {
                 .fullRingPolicy(settings.fullRingPolicy())
                 .catalogSegmentSize(CATALOG_SEGMENT_SIZE)
                 .counterRowsPerSegment(COUNTER_ROWS_PER_SEGMENT)
+                .snapshotInterval(settings.snapshotInterval())
                 .build();
     }
 

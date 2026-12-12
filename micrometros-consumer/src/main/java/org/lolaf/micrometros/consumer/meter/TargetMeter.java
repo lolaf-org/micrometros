@@ -16,8 +16,10 @@
 package org.lolaf.micrometros.consumer.meter;
 
 import java.util.List;
+import java.util.Optional;
 
 import io.micrometer.core.instrument.Meter;
+import io.micrometer.core.instrument.distribution.HistogramSupport;
 
 /**
  * A meter of a target registry, with what feeding it from samples takes.
@@ -38,5 +40,12 @@ public interface TargetMeter {
      * Takes in what the producer recorded outside the rings: a counter's increments.
      */
     default void catchUp() {
+    }
+
+    /**
+     * @return what takes the snapshots of a timer or a distribution summary, nothing for the others
+     */
+    default Optional<HistogramSupport> distribution() {
+        return Optional.empty();
     }
 }

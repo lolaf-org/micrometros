@@ -39,6 +39,7 @@ class MicrometrosSettingsTest {
         assertThat(settings.cachedClock()).isFalse();
         assertThat(settings.cachedClockPrecision()).isEqualTo(Duration.ofMillis(10));
         assertThat(settings.pollingInterval()).isEqualTo(Duration.ofSeconds(1));
+        assertThat(settings.snapshotInterval()).isEqualTo(Duration.ofSeconds(10));
     }
 
     @Test

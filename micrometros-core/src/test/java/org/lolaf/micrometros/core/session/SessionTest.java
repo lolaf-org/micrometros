@@ -22,6 +22,7 @@ import java.io.IOException;
 import java.io.UncheckedIOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.time.Duration;
 import java.util.Optional;
 
 import org.junit.jupiter.api.Test;
@@ -147,7 +148,8 @@ class SessionTest {
                 .ringCapacity(64)
                 .fullRingPolicy(FullRingPolicy.OVERWRITE_OLDEST)
                 .catalogSegmentSize(4096)
-                .counterRowsPerSegment(8);
+                .counterRowsPerSegment(8)
+                .snapshotInterval(Duration.ZERO);
     }
 
     private static final class NoEvents implements CatalogHandler {

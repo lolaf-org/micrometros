@@ -16,6 +16,7 @@
 package org.lolaf.micrometros.core.session;
 
 import java.nio.file.Path;
+import java.time.Duration;
 
 import lombok.Builder;
 import lombok.NonNull;
@@ -49,4 +50,9 @@ public class SessionSettings {
      */
     int catalogSegmentSize;
     int counterRowsPerSegment;
+    /**
+     * How often the consumer writes the snapshots of the timers and distribution summaries, zero for never.
+     */
+    @NonNull
+    Duration snapshotInterval;
 }

@@ -23,6 +23,7 @@ import java.io.InputStreamReader;
 import java.io.PrintStream;
 import java.nio.file.Path;
 import java.nio.file.Paths;
+import java.time.Duration;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.concurrent.TimeUnit;
@@ -91,6 +92,16 @@ final class RecordingProducer implements AutoCloseable {
         return Long.parseLong(answers.readLine());
     }
 
+    /**
+     * Once it stopped recording.
+     *
+     * @return the samples its own timers and distribution summaries say they hold
+     */
+    long readSampleCount() throws IOException {
+        requests.println();
+        return Long.parseLong(answers.readLine());
+    }
+
     boolean isAlive() {
         return process.isAlive();
     }
@@ -117,6 +128,7 @@ final class RecordingProducer implements AutoCloseable {
                 .rings(Integer.parseInt(args[2]))
                 .ringCapacity(RING_CAPACITY)
                 .fullRingPolicy(FullRingPolicy.valueOf(args[1]))
+                .snapshotInterval(Duration.ofMillis(100))
                 .build());
         AtomicLong rounds = new AtomicLong();
         List<Thread> threads = new ArrayList<>();
@@ -133,8 +145,15 @@ final class RecordingProducer implements AutoCloseable {
             thread.join();
         }
         System.out.println(rounds);
-        requests.readLine();
+        while (requests.readLine() != null) {
+            System.out.println(sampleCount(registry));
+        }
         registry.close();
+    }
+
+    private static long sampleCount(MeterRegistry registry) {
+        return registry.get("orders.latency").timers().stream().mapToLong(Timer::count).sum()
+                + registry.get("orders.size").summaries().stream().mapToLong(DistributionSummary::count).sum();
     }
 
     private static long recordUntilInterrupted(MeterRegistry registry) {

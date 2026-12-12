@@ -28,6 +28,10 @@ The first release.
   metrics, such as those of the JVM. A thread of the registry reads them once a second by default: see
   [`pollingInterval`](docs/settings.md#pollinginterval-how-often-gauges-are-read). The percentiles and histograms of
   long task timers are not exported, nor are custom meters, those made with `Meter.builder`.
+- **Your application can read its own timers and distribution summaries**: their count, total, maximum and
+  percentiles, as in Spring Boot's `/actuator/metrics`. The consumer computes them and writes them back every 10 seconds
+  by default: see [`snapshotInterval`](docs/settings.md#snapshotinterval-reading-your-own-timers). Their histogram
+  buckets are only in what the consumer exports.
 - **The consumer application, `micrometros-consumer-boot`.** One per machine, it reads what every application records
   and records it into a standard Micrometer registry for each, which computes the histograms and percentiles and
   exports them. It needs Java 17, and also comes as a [container image](docs/docker.md).

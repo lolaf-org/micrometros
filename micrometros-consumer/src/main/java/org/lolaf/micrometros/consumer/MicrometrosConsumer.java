@@ -27,6 +27,7 @@ import org.lolaf.micrometros.consumer.recording.DirectRecording;
 import org.lolaf.micrometros.consumer.recording.DispatchRecording;
 import org.lolaf.micrometros.consumer.session.Recording;
 import org.lolaf.micrometros.consumer.session.SessionDiscovery;
+import org.lolaf.micrometros.consumer.snapshot.SnapshotScheduler;
 
 /**
  * Reads what the producers of a root directory record and feeds it to ordinary Micrometer registries, one per
@@ -35,6 +36,7 @@ import org.lolaf.micrometros.consumer.session.SessionDiscovery;
  */
 public final class MicrometrosConsumer implements AutoCloseable {
 
+    private final SnapshotScheduler snapshotScheduler;
     private final ReaderThread readerThread;
 
     /**
@@ -69,9 +71,10 @@ public final class MicrometrosConsumer implements AutoCloseable {
         if (settings.recorders() < 1) {
             throw new IllegalArgumentException("At least one recorder is needed, not " + settings.recorders());
         }
+        this.snapshotScheduler = new SnapshotScheduler();
         Recording recording = recording(settings, healthRegistry);
         SessionDiscovery discovery = new SessionDiscovery(settings.rootDirectory(), settings.maxSampleAge(),
-                registryFactory, healthRegistry, recording, clock);
+                registryFactory, healthRegistry, recording, snapshotScheduler, clock);
         this.readerThread = new ReaderThread(discovery, recording, settings.idleStrategy().get(),
                 settings.sessionDiscoveryInterval(), healthRegistry, clock);
     }
@@ -101,6 +104,7 @@ public final class MicrometrosConsumer implements AutoCloseable {
     @Override
     public void close() {
         readerThread.stop();
+        snapshotScheduler.close();
     }
 
     private static Recording recording(ConsumerSettings settings, MeterRegistry healthRegistry) {

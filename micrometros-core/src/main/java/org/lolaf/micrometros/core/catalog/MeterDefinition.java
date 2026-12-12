@@ -55,4 +55,9 @@ public class MeterDefinition {
      * For a polled meter only: where its cells are.
      */
     int polledRowIndex;
+
+    /**
+     * For a timer and a distribution summary only: where the consumer writes their snapshots, null if it does not.
+     */
+    Integer snapshotRowIndex;
 }

@@ -20,6 +20,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.time.Duration;
 
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
@@ -111,6 +112,7 @@ class SessionDirectoriesTest {
                 .fullRingPolicy(FullRingPolicy.OVERWRITE_OLDEST)
                 .catalogSegmentSize(4096)
                 .counterRowsPerSegment(8)
+                .snapshotInterval(Duration.ZERO)
                 .build(), START_TIME);
     }
 }

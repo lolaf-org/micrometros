@@ -33,7 +33,7 @@ import org.junit.jupiter.api.io.TempDir;
 
 /**
  * Micrometer's own tests of a registry, without those that read back what a timer or a distribution summary recorded:
- * here they read as zero, and the consumer has the statistics.
+ * the consumer computes the statistics, and here there is none.
  */
 @ExtendWith(MicrometerCompatibilityTest.SkipStatisticsReadBack.class)
 class MicrometerCompatibilityTest extends MeterRegistryCompatibilityKit {
@@ -92,7 +92,7 @@ class MicrometerCompatibilityTest extends MeterRegistryCompatibilityKit {
         @Override
         public ConditionEvaluationResult evaluateExecutionCondition(ExtensionContext context) {
             return context.getTestMethod().filter(SkipStatisticsReadBack::readsStatisticsBack).isPresent()
-                    ? ConditionEvaluationResult.disabled("The producer keeps no statistics")
+                    ? ConditionEvaluationResult.disabled("The consumer computes the statistics")
                     : ConditionEvaluationResult.enabled("");
         }
 

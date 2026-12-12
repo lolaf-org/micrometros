@@ -59,8 +59,9 @@ management.metrics.distribution.percentiles.http.server.requests=0.5,0.99
 
 - **`/actuator/prometheus` is gone.** Your metrics are on the [consumer's page](exporters.md#prometheus), or sent by it
   over OTLP.
-- **`/actuator/metrics` shows zero for timers and distribution summaries**: only the consumer has their values.
-  Counters and gauges are right.
+- **`/actuator/metrics` shows timers and distribution summaries with a delay**: the consumer computes their values and
+  writes them back [every 10 seconds](settings.md#snapshotinterval-reading-your-own-timers). They are zero if no
+  consumer runs. Counters and gauges are always current.
 
 ## Spring Boot's gauges
 

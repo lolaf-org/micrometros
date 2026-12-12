@@ -16,10 +16,12 @@
 package org.lolaf.micrometros.consumer.meter;
 
 import java.util.List;
+import java.util.Optional;
 import java.util.concurrent.TimeUnit;
 
 import io.micrometer.core.instrument.Meter;
 import io.micrometer.core.instrument.Timer;
+import io.micrometer.core.instrument.distribution.HistogramSupport;
 
 import lombok.RequiredArgsConstructor;
 
@@ -36,5 +38,10 @@ final class TargetTimer implements TargetMeter {
     @Override
     public void record(long nanos) {
         timer.record(nanos, TimeUnit.NANOSECONDS);
+    }
+
+    @Override
+    public Optional<HistogramSupport> distribution() {
+        return Optional.of(timer);
     }
 }
