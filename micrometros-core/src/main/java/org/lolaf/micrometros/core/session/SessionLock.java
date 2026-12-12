@@ -122,8 +122,11 @@ public final class SessionLock implements AutoCloseable {
             lock = channel.tryLock();
         } finally {
             if (lock == null) {
-                closeIfOpened(channel);
-                HELD_IN_THIS_JVM.remove(realFile);
+                try {
+                    closeIfOpened(channel);
+                } finally {
+                    HELD_IN_THIS_JVM.remove(realFile);
+                }
             }
         }
         return Optional.ofNullable(lock).map(held -> new SessionLock(realFile, held));
