@@ -58,8 +58,8 @@ pinned to cores, GC pauses tracked down one by one. Then you add a timer to each
 - every timer keeps its histograms in the heap you worked to keep small,
 - every export reads all those histograms and allocates objects to do it.
 
-**Your application no longer allocates, but its
-metrics do.** The usual remedy is to measure less: fewer timers, no percentiles, or no metrics at all on the hot path.
+**Your application no longer allocates, but its metrics do.** The usual remedy is to measure less: fewer timers, no
+percentiles, or no metrics at all on the hot path.
 
 **With Micrometros, you can time every hot path, with percentiles.** Recording into a timer with
 percentiles takes your thread no longer than into a plain one, because the consumer computes them. The histograms fill
@@ -89,8 +89,9 @@ If your application is not sensitive to latency, choose one of Micrometer's own 
 
 - **The work is moved, not removed.** The two JVMs together use as much processor time as Micrometer's Prometheus
   registry alone with percentiles, and more with cheaper timers.
-- **Samples can be lost.** Recording never waits, so if the consumer falls too far behind, the oldest samples are
-  overwritten. The consumer counts them. Counters never lose anything.
+- **Samples can be lost.** Recording never waits, so if the consumer falls too far behind, either the oldest or the
+  newest samples are dropped, [as you configure](docs/settings.md#fullringpolicy-which-samples-to-lose): the oldest by
+  default. The consumer counts them. Counters never lose anything.
 - **Only Micrometer registries that export totals can be used**, such as Prometheus's, and OTLP's by default. Those that
   export the change since the last time, such as Datadog's, cannot.
 - **Both JVMs run on the same machine**, since they share memory. Micrometros is tested on Linux x86.
@@ -101,37 +102,14 @@ If your application is not sensitive to latency, choose one of Micrometer's own 
 
 ## Getting started
 
-**1. In your application**, create the registry and use it as any other:
+Micrometros is available on [Maven Central](https://central.sonatype.com/artifact/org.lolaf.micrometros/micrometros-registry).
 
-```java
-MeterRegistry registry = new MicrometrosMeterRegistry(MicrometrosSettings.builder()
-        .applicationName("order-gateway")
-        .build());
-
-Timer latency = Timer.builder("order.latency")
-        .publishPercentiles(0.5, 0.99, 0.999)
-        .register(registry);
-
-latency.record(elapsedNanos, TimeUnit.NANOSECONDS);
-```
-
-**2. On the same machine**, start the consumer with a Micrometer registry, here Prometheus's:
-
-```bash
-LOADER_PATH=micrometros-consumer-exporter-prometheus.jar java -jar micrometros-consumer-boot.jar
-```
-
-> **The consumer and all its applications must use the same `rootDirectory`**, and run as the same user. They share the
-> same directory by default. If you change it on one side only, nothing is exported and no error is logged.
-
-Your metrics are then at http://localhost:8080/metrics.
-
-Micrometros is not on Maven Central yet: [Getting started](docs/getting-started.md) explains how to build it, step by
-step. [`micrometros-examples`](micrometros-examples/README.md) has complete programs.
+- [Getting started](docs/getting-started.md) takes you step by step to your first metrics in Prometheus.
+- [The examples](micrometros-examples/README.md) are complete programs to run and to copy from.
 
 ## Documentation
 
-- [Getting started](docs/getting-started.md): from building Micrometros to your first metrics in Prometheus
+- [Getting started](docs/getting-started.md): from the Maven dependency to your first metrics in Prometheus
 - [Performance](docs/performance.md): the measurements, and how they were made
 - [Exporters](docs/exporters.md): choosing the Micrometer registry that exports your metrics
 - [Containers](docs/docker.md): running the consumer with Docker or Kubernetes
@@ -139,10 +117,6 @@ step. [`micrometros-examples`](micrometros-examples/README.md) has complete prog
 - [Operations](docs/operations.md): what happens when something stops, and how to upgrade
 - [Monitoring](docs/monitoring.md): the consumer's health and its own metrics
 - [Examples](micrometros-examples/README.md): complete programs to run
-
-## Is it production ready?
-
-Not yet. There is no release, nobody runs it in production, and the API may still change.
 
 ## Licence
 

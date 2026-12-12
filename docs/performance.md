@@ -1,7 +1,8 @@
 # Performance
 
 Micrometros against Micrometer's own Prometheus registry, with the consumer in another process, on cores of its own.
-Absolute figures depend on the machine: compare the columns, then [measure on yours](#measuring-on-yours).
+Measured on a laptop with an Intel Core Ultra 5 125U, on Linux and Java 21. Absolute figures depend on the machine:
+compare the columns, then [measure on yours](#measuring-on-yours).
 
 ## What is measured
 

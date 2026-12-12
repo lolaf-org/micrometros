@@ -76,7 +76,7 @@ faster](performance.md#what-a-recording-takes).
 
 For the consumer application these are Spring Boot properties, all starting with `micrometros.consumer.`, given [like
 those of an exporter](exporters.md#setting-up-an-exporter). As a library, give them to `ConsumerSettings.builder()`,
-under the same names in camel case.
+under the same names in camel case, except the idle strategy: `idleStrategy(BackoffIdleStrategy::new)`.
 
 | Setting | Default | What it does |
 |---|---|---|

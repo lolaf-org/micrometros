@@ -58,4 +58,4 @@ it started. With the default settings, it takes about 5 MB of shared memory:
 
 - **Their space is reserved when they are created**, so a full shared memory cannot crash a running application.
 - **The other users of the machine may be able to read them.** To prevent it, create the `rootDirectory` yourself, with
-  `chmod 700`, before starting anything.
+  `chmod 700`, before starting anything, and again each time the machine restarts.

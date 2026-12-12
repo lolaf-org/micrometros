@@ -18,6 +18,8 @@ Each application has a registry of its own, so two applications never mix their 
 
 In a container, see [Choosing the exporter](docker.md#choosing-the-exporter) instead.
 
+Download the application and the exporter's jar from the
+[GitHub releases](https://github.com/lolaf-org/micrometros/releases); their names end with the version, left out here.
 Create a folder named `plugins` in the directory you start the application from, and put the exporter's jar in it:
 
 ```
@@ -105,7 +107,9 @@ All the settings start with `micrometros.consumer.exporter.otlp.`
 | `max-buckets-per-meter.<prefix>` | none | The most buckets of the meters whose name starts with the prefix |
 
 The standard `OTEL_EXPORTER_OTLP_*` environment variables change the defaults of `url`, `headers`, `compression-mode`
-and `histogram-flavor`, and `OTEL_METRIC_EXPORT_INTERVAL` that of `step`. A setting given here wins over them.
+and `histogram-flavor`, and `OTEL_METRIC_EXPORT_INTERVAL` that of `step`. A setting given here wins over them. The
+others are ignored: totals are always sent, whatever the temporality asked for, and `OTEL_SERVICE_NAME` and
+`OTEL_RESOURCE_ATTRIBUTES` would describe the consumer, not your applications.
 
 Each application is identified by its resource attributes:
 
@@ -151,9 +155,9 @@ Good to know:
   machine have the same: only one is shown, and the consumer logs a warning.
 - **An application leaves the page when it ends**, as if Prometheus scraped it itself. What it recorded after the last
   scrape is not seen: for short jobs, use OTLP, which sends the last metrics.
-- **One name should be one kind of meter in all your applications.** A counter in one and a gauge in another cannot
-  both be on the page: the application that started first wins, with a warning. A timer may have buckets in one
-  application only: it is then a histogram for all, and loses its percentiles in those that publish some.
+- **One name should be one kind of meter in all your applications.** A counter in one and a distribution summary in
+  another cannot both be on the page: the application that started first wins, with a warning. A timer may have buckets
+  in one application only: it is then a histogram for all, and loses its percentiles in those that publish some.
 
 ## If it does not work
 

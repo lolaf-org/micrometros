@@ -7,7 +7,7 @@ Applications and their consumer exchange metrics through files in memory, so the
 ```shell
 docker volume create --driver local -o type=tmpfs -o device=tmpfs -o o=uid=1000,gid=1000,mode=0700 micrometros
 
-docker run -d --user 1000:1000 -v micrometros:/dev/shm/micrometros your-application
+docker run -d --user 1000:1000 -v micrometros:/dev/shm/micrometros --hostname your-application your-application
 
 docker run -d --user 1000:1000 -v micrometros:/dev/shm/micrometros \
   -e LOADER_PATH=exporters/prometheus -p 127.0.0.1:8080:8080 ghcr.io/lolaf-org/micrometros-consumer
@@ -20,8 +20,11 @@ Three rules:
 - **The same volume, in the same place.** Mount it on `/dev/shm/micrometros` in every container, and leave
   `rootDirectory` to its default. Otherwise nothing is exported, with no error.
 - **The same user.** The consumer must read and delete the files of the applications: give `--user` the user they run
-  as. Otherwise its log says `Micrometros cannot consume ...` and `AccessDeniedException`.
+  as. Otherwise its log says `Micrometros cannot list the sessions ...` and `AccessDeniedException`.
 - **One consumer per volume**, for as many applications as you like.
+
+Docker empties this volume when the last container using it stops. Keep the consumer running, or what an application
+recorded just before it stopped is lost.
 
 ## Choosing the exporter
 

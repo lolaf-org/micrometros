@@ -20,6 +20,8 @@ services:
   application:
     # Yours, with the default rootDirectory. More applications may share the volume, with one consumer for all.
     image: your-application
+    # The instance label of its metrics, which Docker makes up otherwise
+    hostname: your-application
     user: "1000:1000"
     volumes:
       - micrometros:/dev/shm/micrometros

@@ -3,18 +3,17 @@
 By the end of this page, your application records measurements, and another JVM turns them into metrics and exports them
 to Prometheus.
 
-**You need** Linux, Java 11 for your application and Java 17 for the consumer and the build. Micrometros is not on Maven
-Central yet, so build it first, from a clone of the repository:
-
-```bash
-./mvnw install -DskipTests
-```
+**You need** Linux, Java 11 for your application and Java 17 for the consumer application. The libraries are on
+[Maven Central](https://central.sonatype.com/artifact/org.lolaf.micrometros/micrometros-registry), the consumer
+application and its exporters in the [GitHub releases](https://github.com/lolaf-org/micrometros/releases).
 
 ## 1. See it work
 
-The quickstart records a thousand orders and prints what Prometheus would read of them, all in one JVM:
+The quickstart records a thousand orders and prints what Prometheus would read of them, all in one JVM. Run it from a
+clone of the repository, with Java 17:
 
 ```bash
+./mvnw install -DskipTests
 ./mvnw -q exec:java -pl micrometros-examples -Dexec.mainClass=org.lolaf.micrometros.examples.QuickstartExample
 ```
 
@@ -27,7 +26,7 @@ The next steps do the same with your application, and the export in a JVM of its
 
 ## 2. Record in your application
 
-Add the registry, where `micrometros.version` is a property of your POM with the version you built:
+Add the registry, where `micrometros.version` is a property of your POM with the latest version:
 
 ```xml
 <dependency>
@@ -76,16 +75,21 @@ Micrometros records into /dev/shm/micrometros/order-gateway-host1-4242-179701110
 
 - **Create meters once**, and keep them in fields, as with any Micrometer registry: looking one up costs more than
   recording it.
-- **Close the registry** when your application stops. If it is killed instead, nothing already recorded is lost.
+- **Close the registry** when your application stops. If it is killed instead, the consumer still exports what it had
+  recorded.
 - **Timers, distribution summaries and counters** are exported; the other meters not yet.
 
 ## 3. Export from another JVM
 
-Start the consumer on the same machine, with an exporter. Here Prometheus, from the repository:
+Download the consumer and an exporter, here Prometheus's, and start them on the same machine, with `VERSION` set to the
+same version:
 
 ```bash
-LOADER_PATH=micrometros-consumer-exporter-prometheus/target/micrometros-consumer-exporter-prometheus-0.9.0-SNAPSHOT.jar \
-  java -jar micrometros-consumer-boot/target/micrometros-consumer-boot-0.9.0-SNAPSHOT.jar
+RELEASE=https://github.com/lolaf-org/micrometros/releases/download/v$VERSION
+curl -LO $RELEASE/micrometros-consumer-boot-$VERSION.jar
+curl -LO $RELEASE/micrometros-consumer-exporter-prometheus-$VERSION.jar
+
+LOADER_PATH=micrometros-consumer-exporter-prometheus-$VERSION.jar java -jar micrometros-consumer-boot-$VERSION.jar
 ```
 
 It finds your application by itself, whichever of the two started first:
@@ -119,14 +123,14 @@ Open http://localhost:8080/actuator/health, and look at `applications` under `co
 | What you see | Why | What to do |
 |---|---|---|
 | `"applications": 0` | The consumer looks in another directory than your application | Give both the same `rootDirectory`: compare the two logged when they start |
-| `"applications": 0`, and `Micrometros cannot consume ...` in the consumer's log | It may not read the application's files | Run both as the same user |
+| `"applications": 0`, and `Micrometros cannot consume ...` or `cannot list the sessions ...` in the consumer's log | It may not read the application's files | Run both as the same user |
 | `"applications": 1`, but nothing on `/metrics` | No exporter, or not for that application | Look for `Micrometros exports with ...` in its log, and see [Exporters](exporters.md) |
 | An error on starting the application, `Micrometros cannot create its session` | It cannot write to its `rootDirectory`, or it is full | Fix the directory. Meanwhile your application runs, without metrics |
 
 ## Embedding the consumer
 
-You do not have to use the Spring Boot application. The consumer is also a plain Java library, without Spring, that you
-can run in a JVM of your own, or inside your application:
+You do not have to use the Spring Boot application. The consumer is also a plain Java 11 library, without Spring, that
+you can run in a JVM of your own, or inside your application:
 
 | | Consumer in another JVM | Consumer in your application |
 |---|---|---|
@@ -149,8 +153,8 @@ Add the consumer:
 </dependency>
 ```
 
-You give it a function that creates the Micrometer registry to export with. Build that registry with the clock you are
-given, which follows the samples' times:
+You give it a function that creates the Micrometer registry to export with, here the one of `micrometer-registry-otlp`,
+a dependency to add too. Build that registry with the clock you are given, which follows the samples' times:
 
 ```java
 MicrometrosConsumer consumer = new MicrometrosConsumer(
@@ -164,6 +168,10 @@ consumer.start();
 registry first, then the consumer.
 [`QuickstartExample`](../micrometros-examples/src/main/java/org/lolaf/micrometros/examples/QuickstartExample.java) is a
 whole program.
+
+**Inside your application, give the registry and the consumer a `rootDirectory` of their own**, such as
+`/dev/shm/order-gateway`. In the default one, the consumer also reads the other applications of the machine, and another
+consumer may take yours.
 
 ## Next
 
