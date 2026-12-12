@@ -16,17 +16,29 @@
 package org.lolaf.micrometros.registry.meter;
 
 import java.io.UncheckedIOException;
+import java.time.Duration;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.function.Function;
 import java.util.function.Supplier;
+import java.util.function.ToDoubleFunction;
+import java.util.function.ToLongFunction;
 
 import io.micrometer.core.instrument.Clock;
 import io.micrometer.core.instrument.Counter;
 import io.micrometer.core.instrument.DistributionSummary;
+import io.micrometer.core.instrument.FunctionCounter;
+import io.micrometer.core.instrument.FunctionTimer;
+import io.micrometer.core.instrument.Gauge;
+import io.micrometer.core.instrument.LongTaskTimer;
 import io.micrometer.core.instrument.Meter;
+import io.micrometer.core.instrument.TimeGauge;
 import io.micrometer.core.instrument.Timer;
+import io.micrometer.core.instrument.cumulative.CumulativeFunctionCounter;
+import io.micrometer.core.instrument.cumulative.CumulativeFunctionTimer;
 import io.micrometer.core.instrument.distribution.DistributionStatisticConfig;
+import io.micrometer.core.instrument.internal.DefaultGauge;
+import io.micrometer.core.instrument.internal.DefaultLongTaskTimer;
 import io.micrometer.core.instrument.noop.NoopCounter;
 import io.micrometer.core.instrument.noop.NoopDistributionSummary;
 import io.micrometer.core.instrument.noop.NoopTimer;
@@ -34,13 +46,15 @@ import io.micrometer.core.instrument.noop.NoopTimer;
 import lombok.extern.slf4j.Slf4j;
 
 import org.lolaf.micrometros.core.counter.CounterRow;
+import org.lolaf.micrometros.core.polled.PolledRow;
 import org.lolaf.micrometros.core.session.Session;
+import org.lolaf.micrometros.registry.polling.MeterPoller;
 import org.lolaf.micrometros.registry.ring.RingAssignments;
 import org.lolaf.micrometros.registry.ring.SampleTimes;
 
 /**
- * The meters of a registry that has a session: each is entered in the catalog before the application gets it, so
- * that the consumer knows a meter before its first sample.
+ * The meters of a registry that has a session. One that records is entered in the catalog before the application
+ * gets it, so that the consumer knows it before its first sample; a polled one, once it was polled.
  */
 @Slf4j
 public final class SessionMeterFactory implements MeterFactory {
@@ -50,18 +64,24 @@ public final class SessionMeterFactory implements MeterFactory {
     private final SampleTimes sampleTimes;
     private final Clock clock;
     private final TimeUnit baseTimeUnit;
+    private final MeterPoller poller;
     private final AtomicBoolean failureLogged;
+    private final AtomicBoolean longTaskDistributionLogged;
 
     /**
-     * @param sampleTimes closed with this factory
+     * @param sampleTimes     closed with this factory
+     * @param pollingInterval how often the polled meters are read, positive
      */
-    public SessionMeterFactory(Session session, Clock clock, SampleTimes sampleTimes, TimeUnit baseTimeUnit) {
+    public SessionMeterFactory(
+            Session session, Clock clock, SampleTimes sampleTimes, TimeUnit baseTimeUnit, Duration pollingInterval) {
         this.session = session;
         this.rings = new RingAssignments(session.rings());
         this.sampleTimes = sampleTimes;
         this.clock = clock;
         this.baseTimeUnit = baseTimeUnit;
+        this.poller = new MeterPoller(session.catalog(), session.polledRows(), pollingInterval);
         this.failureLogged = new AtomicBoolean();
+        this.longTaskDistributionLogged = new AtomicBoolean();
     }
 
     @Override
@@ -92,8 +112,61 @@ public final class SessionMeterFactory implements MeterFactory {
     }
 
     @Override
+    public <T> Gauge gauge(Meter.Id id, T obj, ToDoubleFunction<T> function) {
+        Gauge gauge = new DefaultGauge<>(id, obj, function);
+        poller.add(gauge, rowIndex -> MeterDefinitions.gauge(id, rowIndex),
+                row -> row.set(PolledRow.VALUE, gauge.value()));
+        return gauge;
+    }
+
+    @Override
+    public <T> TimeGauge timeGauge(Meter.Id id, T obj, TimeUnit functionUnit, ToDoubleFunction<T> function) {
+        TimeGauge gauge = new MicrometrosTimeGauge<>(id, obj, functionUnit, function, baseTimeUnit);
+        poller.add(gauge, rowIndex -> MeterDefinitions.timeGauge(id, rowIndex),
+                row -> row.set(PolledRow.VALUE, gauge.value(TimeUnit.NANOSECONDS)));
+        return gauge;
+    }
+
+    @Override
+    public LongTaskTimer longTaskTimer(Meter.Id id, DistributionStatisticConfig distribution) {
+        warnOfDistribution(id, distribution);
+        LongTaskTimer timer = new DefaultLongTaskTimer(id, clock, baseTimeUnit, distribution, false);
+        poller.add(timer, rowIndex -> MeterDefinitions.longTaskTimer(id, rowIndex), row -> {
+            row.set(PolledRow.COUNT, timer.activeTasks());
+            row.set(PolledRow.TOTAL_NANOS, timer.duration(TimeUnit.NANOSECONDS));
+            row.set(PolledRow.MAX_NANOS, timer.max(TimeUnit.NANOSECONDS));
+        });
+        return timer;
+    }
+
+    @Override
+    public <T> FunctionCounter functionCounter(Meter.Id id, T obj, ToDoubleFunction<T> function) {
+        FunctionCounter counter = new CumulativeFunctionCounter<>(id, obj, function);
+        poller.add(counter, rowIndex -> MeterDefinitions.functionCounter(id, rowIndex),
+                row -> row.set(PolledRow.VALUE, counter.count()));
+        return counter;
+    }
+
+    @Override
+    public <T> FunctionTimer functionTimer(
+            Meter.Id id,
+            T obj,
+            ToLongFunction<T> countFunction,
+            ToDoubleFunction<T> totalTimeFunction,
+            TimeUnit totalTimeFunctionUnit) {
+        FunctionTimer timer = new CumulativeFunctionTimer<>(
+                id, obj, countFunction, totalTimeFunction, totalTimeFunctionUnit, baseTimeUnit);
+        poller.add(timer, rowIndex -> MeterDefinitions.functionTimer(id, rowIndex), row -> {
+            row.set(PolledRow.COUNT, timer.count());
+            row.set(PolledRow.TOTAL_NANOS, timer.totalTime(TimeUnit.NANOSECONDS));
+        });
+        return timer;
+    }
+
+    @Override
     public void meterRemoved(Meter meter) {
         if (!(meter instanceof IndexedMeter)) {
+            poller.remove(meter);
             return;
         }
         try {
@@ -106,8 +179,18 @@ public final class SessionMeterFactory implements MeterFactory {
 
     @Override
     public void close() {
+        poller.close();
         sampleTimes.close();
         session.close();
+    }
+
+    private void warnOfDistribution(Meter.Id id, DistributionStatisticConfig distribution) {
+        boolean asked = distribution.isPublishingPercentiles() || distribution.isPublishingHistogram();
+        if (asked && longTaskDistributionLogged.compareAndSet(false, true)) {
+            log.warn("Micrometros does not export the percentiles nor the histogram of a long task timer, asked for {}: "
+                    + "only its active tasks, their duration and the longest. It is not logged again for the others",
+                    id);
+        }
     }
 
     private <M> M create(Meter.Id id, Function<Meter.Id, M> noopOnFailure, Supplier<M> creation) {

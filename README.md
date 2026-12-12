@@ -28,8 +28,9 @@ the measurements: the other kinds of timers, and what the consumer uses.
 
 ## What you get
 
-- **Your Micrometer code, unchanged**: only the registry you create is different. Timers, distribution summaries and
-  counters work as usual, with their tags, percentiles and histograms.
+- **Your Micrometer code, unchanged**: only the registry you create is different. Timers, distribution summaries,
+  counters, gauges and the others work as usual, with their tags, percentiles and histograms. So do Micrometer's
+  ready-made metrics, such as those of the JVM.
 - **Recording without locks, allocation or waiting**: your threads never wait for each other or for the consumer. If the
   consumer is slow or stopped, your application runs on as if nothing happened.
 - **No histograms in your heap**: they are in the consumer's. Your application uses about 5 MB of shared memory, a size
@@ -95,10 +96,13 @@ If your application is not sensitive to latency, choose one of Micrometer's own 
 - **Only Micrometer registries that export totals can be used**, such as Prometheus's, and OTLP's by default. Those that
   export the change since the last time, such as Datadog's, cannot.
 - **Both JVMs run on the same machine**, since they share memory. Micrometros is tested on Linux x86.
-- **Your application cannot read its own timers**: their count, total and maximum read as zero there. Only the consumer
-  has the values.
-- **Some meters are not supported yet**: gauges, long task timers, function counters and function timers are accepted,
-  but not exported.
+- **Your application cannot read its own timers and distribution summaries**: their count, total and maximum read as
+  zero there. Only the consumer has the values.
+- **Gauges are read by a thread in your application**, as only it can, once a second [by
+  default](docs/settings.md#pollinginterval-how-often-gauges-are-read). Function counters, function timers and long task
+  timers too.
+- **Two things are not exported**: the percentiles and histograms of long task timers, and custom meters, those made
+  with `Meter.builder`.
 
 ## Getting started
 

@@ -17,12 +17,10 @@ package org.lolaf.micrometros.consumer.session;
 
 import java.nio.file.Path;
 
-import io.micrometer.core.instrument.MeterRegistry;
-
 import lombok.Getter;
 
+import org.lolaf.micrometros.consumer.meter.TargetMeters;
 import org.lolaf.micrometros.core.catalog.MeterDefinition;
-import org.lolaf.micrometros.core.counter.CounterRowsReader;
 
 /**
  * Where what a session holds is recorded: its target registry, with the meters each recording thread feeds.
@@ -34,26 +32,25 @@ public final class SessionTarget {
      */
     @Getter
     private final int number;
-    private final MeterRegistry registry;
+    private final TargetMeters targetMeters;
     private final SessionMeters[] metersByRecorder;
 
     /**
-     * @param clock the registry's
+     * @param clock the target registry's
      */
     SessionTarget(
             int number,
             Path directory,
             long startTimeMillis,
-            MeterRegistry registry,
+            TargetMeters targetMeters,
             SampleClock clock,
-            CounterRowsReader counterRows,
             int recorderCount) {
         this.number = number;
-        this.registry = registry;
+        this.targetMeters = targetMeters;
         this.metersByRecorder = new SessionMeters[recorderCount];
         for (int recorderIndex = 0; recorderIndex < recorderCount; recorderIndex++) {
             metersByRecorder[recorderIndex] =
-                    new SessionMeters(directory, registry, counterRows, startTimeMillis, clock, recorderIndex);
+                    new SessionMeters(directory, targetMeters, startTimeMillis, clock, recorderIndex);
         }
     }
 
@@ -74,6 +71,6 @@ public final class SessionTarget {
     }
 
     void close() {
-        registry.close();
+        targetMeters.close();
     }
 }

@@ -35,6 +35,8 @@ import org.lolaf.micrometros.core.catalog.MeterDefinition;
 import org.lolaf.micrometros.core.counter.CounterRowsReader;
 import org.lolaf.micrometros.core.memory.MappedFileMemoryProvider;
 import org.lolaf.micrometros.core.memory.MemoryProvider;
+import org.lolaf.micrometros.core.polled.PolledRow;
+import org.lolaf.micrometros.core.polled.PolledRowsReader;
 import org.lolaf.micrometros.core.ring.RingSetReader;
 import org.lolaf.micrometros.core.session.SessionFile;
 
@@ -55,6 +57,8 @@ public final class ConsumerProbe implements CatalogHandler {
 
     private final CounterRowsReader counterRows;
 
+    private final PolledRowsReader polledRows;
+
     private final Map<Integer, MeterDefinition> added;
 
     private final List<Integer> removed;
@@ -67,6 +71,7 @@ public final class ConsumerProbe implements CatalogHandler {
                 RingSetReader.open(memory, file.ringCount(), file.ringCapacity(), file.fullRingPolicy());
         this.catalog = CatalogReader.open(memory);
         this.counterRows = new CounterRowsReader(memory, file.ringCount());
+        this.polledRows = new PolledRowsReader(memory);
         this.added = new LinkedHashMap<>();
         this.removed = new ArrayList<>();
     }
@@ -101,6 +106,10 @@ public final class ConsumerProbe implements CatalogHandler {
 
     public double counter(int meterIndex) {
         return counterRows.row(added().get(meterIndex).counterRowIndex()).sum();
+    }
+
+    public PolledRow polled(int meterIndex) {
+        return polledRows.row(added().get(meterIndex).polledRowIndex());
     }
 
     @Override

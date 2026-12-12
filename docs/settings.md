@@ -22,6 +22,7 @@ Given to `MicrometrosSettings.builder()`:
 | `fullRingPolicy` | `OVERWRITE_OLDEST` | [Which samples are lost](#fullringpolicy-which-samples-to-lose) when a ring is full |
 | `cachedClock` | `false` | [Faster recording](#cachedclock-recording-faster), with less precise sample times |
 | `cachedClockPrecision` | 10 ms | How late a sample's time can be with the cached clock |
+| `pollingInterval` | 1 s | [How often gauges are read](#pollinginterval-how-often-gauges-are-read), and the other meters like them |
 
 `rootDirectory` is the system's temporary directory, plus `micrometros`, on a machine without `/dev/shm`.
 
@@ -71,6 +72,22 @@ faster](performance.md#what-a-recording-takes).
 
 - **You lose** precision on *when* a sample was recorded, up to 10 ms. **The durations you record stay exact.**
 - **You pay** one more thread in your application, which wakes up 100 times a second by default.
+
+### `pollingInterval`: how often gauges are read
+
+A gauge's value comes from a function of your application, which the consumer cannot call. A thread of the registry,
+`micrometros-poller`, calls it at this interval, and the consumer exports the last value read. The same goes for time
+gauges, function counters, function timers and long task timers. Without any of these, the thread does not exist.
+
+- **Keep it well below the time between two exports.** A value is exported up to one interval late, which distorts the
+  rates computed from a function counter when the two are close.
+- **Your functions should return quickly.** One that blocks delays the other meters of this kind, but never the threads
+  that record.
+- **A function that fails** is logged once. A counter or a timer then keeps its last value, and a gauge becomes `NaN`,
+  as Micrometer's do.
+
+Long task timers are exported with their active tasks, the total duration of these and the longest one, without
+percentiles or a histogram: if you ask for them, the application logs a warning.
 
 ## The consumer's
 

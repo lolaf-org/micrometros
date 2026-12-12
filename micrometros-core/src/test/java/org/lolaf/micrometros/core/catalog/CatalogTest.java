@@ -29,6 +29,8 @@ import java.util.concurrent.ConcurrentHashMap;
 
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.EnumSource;
 import org.lolaf.micrometros.core.memory.FileHeader;
 import org.lolaf.micrometros.core.memory.FileKind;
 import org.lolaf.micrometros.core.memory.MappedFileMemoryProvider;
@@ -104,6 +106,28 @@ class CatalogTest {
         assertThat(definition.baseUnit()).isNull();
         assertThat(definition.tags()).isEmpty();
         assertThat(definition.distribution()).isNull();
+    }
+
+    @ParameterizedTest
+    @EnumSource(names = {"GAUGE", "TIME_GAUGE", "FUNCTION_COUNTER", "FUNCTION_TIMER", "LONG_TASK_TIMER"})
+    void a_polled_meter_carries_its_row(MeterType type) {
+        Catalog catalog = Catalog.create(memory(), SEGMENT_SIZE);
+        CollectedEvents events = new CollectedEvents();
+        MeterDefinition polled = MeterDefinition.builder()
+                .type(type)
+                .name("jvm.memory.used")
+                .description("The memory used")
+                .baseUnit("bytes")
+                .tag("area", "heap")
+                .polledRowIndex(600)
+                .build();
+
+        catalog.add(polled);
+        catalog.add(counter("after", 1));
+        CatalogReader.open(memory()).read(events);
+
+        assertThat(events.definitions().get(0)).isEqualTo(polled);
+        assertThat(events.definitions().get(1).name()).isEqualTo("after");
     }
 
     @Test

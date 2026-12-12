@@ -17,6 +17,7 @@ package org.lolaf.micrometros.consumer.session;
 
 import java.util.ArrayList;
 import java.util.Arrays;
+import java.util.BitSet;
 import java.util.List;
 import java.util.concurrent.atomic.AtomicLong;
 
@@ -43,6 +44,7 @@ final class SessionDrain implements CatalogHandler, SampleHandler {
     private final long maxSampleAgeMillis;
     private final AtomicLong expiredSamples;
     private final List<Integer> removedMeterIndexes;
+    private final BitSet polledMeterIndexes;
     private int[] recorderIndexes;
     private long passTime;
 
@@ -61,14 +63,15 @@ final class SessionDrain implements CatalogHandler, SampleHandler {
         this.maxSampleAgeMillis = maxSampleAgeMillis;
         this.expiredSamples = new AtomicLong();
         this.removedMeterIndexes = new ArrayList<>();
+        this.polledMeterIndexes = new BitSet();
         this.recorderIndexes = new int[INITIAL_METERS];
         Arrays.fill(recorderIndexes, NOT_ADDED);
         this.passTime = 0;
     }
 
     /**
-     * Replays the new catalog events before the rings and removes meters last, so that the samples recorded before
-     * a removal still count.
+     * Replays the new catalog events before the rings and removes the meters that record last, so that the samples
+     * recorded before a removal still count.
      *
      * @param nowMillis the consumer's time, since the epoch
      * @return the catalog events and samples read
@@ -89,12 +92,21 @@ final class SessionDrain implements CatalogHandler, SampleHandler {
         }
         int recorderIndex = target.recorderIndexOf(definition);
         recorderIndexes[meterIndex] = recorderIndex;
+        polledMeterIndexes.set(meterIndex, definition.type().polled());
         recording.meterAdded(target, meterIndex, recorderIndex, definition);
     }
 
+    /**
+     * A polled meter has no samples to wait for, and is removed before the one that may come next under its name: that
+     * one would otherwise get its Micrometer meter, which reads the cells of the removed one.
+     */
     @Override
     public void meterRemoved(int meterIndex) {
-        removedMeterIndexes.add(meterIndex);
+        if (polledMeterIndexes.get(meterIndex)) {
+            removeMeter(meterIndex);
+        } else {
+            removedMeterIndexes.add(meterIndex);
+        }
     }
 
     /**
@@ -130,14 +142,16 @@ final class SessionDrain implements CatalogHandler, SampleHandler {
     }
 
     private void removeMeters() {
-        for (int meterIndex : removedMeterIndexes) {
-            int recorderIndex = recorderIndex(meterIndex);
-            if (recorderIndex >= 0) {
-                recording.meterRemoved(target, meterIndex, recorderIndex);
-                recorderIndexes[meterIndex] = REMOVED;
-            }
-        }
+        removedMeterIndexes.forEach(this::removeMeter);
         removedMeterIndexes.clear();
+    }
+
+    private void removeMeter(int meterIndex) {
+        int recorderIndex = recorderIndex(meterIndex);
+        if (recorderIndex >= 0) {
+            recording.meterRemoved(target, meterIndex, recorderIndex);
+            recorderIndexes[meterIndex] = REMOVED;
+        }
     }
 
     private int recorderIndex(int meterIndex) {

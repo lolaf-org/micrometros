@@ -50,4 +50,9 @@ public class MeterDefinition {
      * For a counter only: where its cells are.
      */
     int counterRowIndex;
+
+    /**
+     * For a polled meter only: where its cells are.
+     */
+    int polledRowIndex;
 }

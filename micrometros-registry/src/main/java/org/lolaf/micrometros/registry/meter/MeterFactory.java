@@ -15,9 +15,18 @@
  */
 package org.lolaf.micrometros.registry.meter;
 
+import java.util.concurrent.TimeUnit;
+import java.util.function.ToDoubleFunction;
+import java.util.function.ToLongFunction;
+
 import io.micrometer.core.instrument.Counter;
 import io.micrometer.core.instrument.DistributionSummary;
+import io.micrometer.core.instrument.FunctionCounter;
+import io.micrometer.core.instrument.FunctionTimer;
+import io.micrometer.core.instrument.Gauge;
+import io.micrometer.core.instrument.LongTaskTimer;
 import io.micrometer.core.instrument.Meter;
+import io.micrometer.core.instrument.TimeGauge;
 import io.micrometer.core.instrument.Timer;
 import io.micrometer.core.instrument.distribution.DistributionStatisticConfig;
 
@@ -32,6 +41,21 @@ public interface MeterFactory {
     DistributionSummary distributionSummary(Meter.Id id, DistributionStatisticConfig distribution, double scale);
 
     Counter counter(Meter.Id id);
+
+    <T> Gauge gauge(Meter.Id id, T obj, ToDoubleFunction<T> function);
+
+    <T> TimeGauge timeGauge(Meter.Id id, T obj, TimeUnit functionUnit, ToDoubleFunction<T> function);
+
+    LongTaskTimer longTaskTimer(Meter.Id id, DistributionStatisticConfig distribution);
+
+    <T> FunctionCounter functionCounter(Meter.Id id, T obj, ToDoubleFunction<T> function);
+
+    <T> FunctionTimer functionTimer(
+            Meter.Id id,
+            T obj,
+            ToLongFunction<T> countFunction,
+            ToDoubleFunction<T> totalTimeFunction,
+            TimeUnit totalTimeFunctionUnit);
 
     /**
      * Told of every meter the registry removes, its own or not.

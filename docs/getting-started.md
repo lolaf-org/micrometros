@@ -77,7 +77,8 @@ Micrometros records into /dev/shm/micrometros/order-gateway-host1-4242-179701110
   recording it.
 - **Close the registry** when your application stops. If it is killed instead, the consumer still exports what it had
   recorded.
-- **Timers, distribution summaries and counters** are exported; the other meters not yet.
+- **Every kind of meter is exported**, except custom ones, made with `Meter.builder`. Micrometer's ready-made metrics
+  work too: `new JvmMemoryMetrics().bindTo(registry)`.
 
 ## 3. Export from another JVM
 

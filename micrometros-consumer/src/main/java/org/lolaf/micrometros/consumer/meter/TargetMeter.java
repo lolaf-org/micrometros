@@ -15,6 +15,8 @@
  */
 package org.lolaf.micrometros.consumer.meter;
 
+import java.util.List;
+
 import io.micrometer.core.instrument.Meter;
 
 /**
@@ -22,7 +24,10 @@ import io.micrometer.core.instrument.Meter;
  */
 public interface TargetMeter {
 
-    Meter meter();
+    /**
+     * @return what to remove from the registry with it: several when Micrometer has no one meter that fits
+     */
+    List<Meter> meters();
 
     /**
      * @param value a sample's value, as the producer wrote it

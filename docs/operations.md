@@ -13,13 +13,14 @@ What to expect when something stops, and how to upgrade. To know when it happens
 | The consumer stops or is killed | Runs on | [They wait](#while-the-consumer-is-stopped) in shared memory |
 | A thread of the consumer fails | Runs on | No longer exported properly: [its health](monitoring.md#health) is down. Restart it |
 | Shared memory is full when your application starts | Starts, and logs an error | None, until you restart it |
-| Shared memory fills up later | Runs on | Those it has go on. New timers and counters may record nothing: an error is logged |
+| Shared memory fills up later | Runs on | Those it has go on. New meters may not be exported: an error is logged |
 | The machine restarts | | What was in shared memory is gone, and there is nothing to clean up |
 | Two consumers run | Runs on | Each application's go through one of the two only, whichever finds it first. Run one per machine |
 
 ### While the consumer is stopped
 
 - **Counters lose nothing.** When the consumer is back, it exports their whole total.
+- **Gauges have the value they have when it is back**, not those they had meanwhile.
 - **Timers and summaries keep their latest samples**: 4,096 for each thread that records, [by
   default](settings.md#ringcapacity-what-a-ring-can-hold). Those older than a minute are not counted, however.
 
@@ -53,6 +54,7 @@ it started. With the default settings, it takes about 5 MB of shared memory:
 | `rings` | The samples to read | 4.3 MB, [set by](settings.md#ringcapacity-what-a-ring-can-hold) `rings` and `ringCapacity` |
 | `catalog-*` | The names and tags of the meters | 0.3 MB, plus as much again each time it fills up |
 | `counters-*` | The counters | 0.3 MB for every 512 |
+| `polled-*` | The last values of the gauges and of [the meters read like them](settings.md#pollinginterval-how-often-gauges-are-read) | 16 KB for every 512 |
 | `session` | What application it is | |
 | `producer.lock`, `consumer.lock` | Who is alive | |
 

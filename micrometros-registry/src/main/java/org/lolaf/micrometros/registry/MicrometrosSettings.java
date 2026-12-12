@@ -101,4 +101,14 @@ public class MicrometrosSettings {
     @NonNull
     @Builder.Default
     Duration cachedClockPrecision = Duration.ofMillis(10);
+
+    /**
+     * How often a thread of the registry reads the gauges, the function meters and the long
+     * task timers, so how old their values can be
+     * when the consumer exports them. One second by default, and positive: keep it well below the time between two
+     * exports, or the rates computed from a function counter are distorted.
+     */
+    @NonNull
+    @Builder.Default
+    Duration pollingInterval = Duration.ofSeconds(1);
 }

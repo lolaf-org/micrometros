@@ -15,6 +15,7 @@
  */
 package org.lolaf.micrometros.consumer.meter;
 
+import java.util.List;
 import java.util.concurrent.TimeUnit;
 
 import io.micrometer.core.instrument.Meter;
@@ -28,8 +29,8 @@ final class TargetTimer implements TargetMeter {
     private final Timer timer;
 
     @Override
-    public Meter meter() {
-        return timer;
+    public List<Meter> meters() {
+        return List.of(timer);
     }
 
     @Override

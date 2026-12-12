@@ -31,10 +31,12 @@ import io.micrometer.core.instrument.MeterRegistry;
 import lombok.extern.slf4j.Slf4j;
 
 import org.lolaf.micrometros.consumer.RegistryFactory;
+import org.lolaf.micrometros.consumer.meter.TargetMeters;
 import org.lolaf.micrometros.core.catalog.CatalogReader;
 import org.lolaf.micrometros.core.counter.CounterRowsReader;
 import org.lolaf.micrometros.core.memory.MappedFileMemoryProvider;
 import org.lolaf.micrometros.core.memory.MemoryProvider;
+import org.lolaf.micrometros.core.polled.PolledRowsReader;
 import org.lolaf.micrometros.core.ring.RingSetReader;
 import org.lolaf.micrometros.core.session.SessionDirectories;
 import org.lolaf.micrometros.core.session.SessionFile;
@@ -144,11 +146,13 @@ public final class SessionDiscovery {
                 RingSetReader.open(memory, file.ringCount(), file.ringCapacity(), file.fullRingPolicy());
         CatalogReader catalog = CatalogReader.open(memory);
         CounterRowsReader counterRows = new CounterRowsReader(memory, file.ringCount());
+        PolledRowsReader polledRows = new PolledRowsReader(memory);
         SampleClock sampleClock = new SampleClock(
                 Math.max(file.startTimeMillis(), clock.wallTime() - maxSampleAgeMillis), recording.progress());
         MeterRegistry targetRegistry = registryFactory.create(file.identity(), sampleClock);
         SessionTarget target = new SessionTarget(nextSessionNumber++, directory, file.startTimeMillis(),
-                targetRegistry, sampleClock, counterRows, recording.progress().recorderCount());
+                new TargetMeters(targetRegistry, counterRows, polledRows), sampleClock,
+                recording.progress().recorderCount());
         SessionDrain drain =
                 new SessionDrain(catalog, rings, target, recording, file.startTimeMillis(), maxSampleAgeMillis);
         SessionHealth health = new SessionHealth(healthRegistry, file, drain, sampleClock, clock);

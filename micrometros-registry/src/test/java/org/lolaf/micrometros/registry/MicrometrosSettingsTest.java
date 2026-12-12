@@ -38,6 +38,7 @@ class MicrometrosSettingsTest {
         assertThat(settings.fullRingPolicy()).isEqualTo(FullRingPolicy.OVERWRITE_OLDEST);
         assertThat(settings.cachedClock()).isFalse();
         assertThat(settings.cachedClockPrecision()).isEqualTo(Duration.ofMillis(10));
+        assertThat(settings.pollingInterval()).isEqualTo(Duration.ofSeconds(1));
     }
 
     @Test

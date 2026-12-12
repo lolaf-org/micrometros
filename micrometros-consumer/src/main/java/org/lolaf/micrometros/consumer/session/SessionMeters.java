@@ -21,7 +21,6 @@ import java.util.Arrays;
 import java.util.List;
 
 import io.micrometer.core.instrument.Meter;
-import io.micrometer.core.instrument.MeterRegistry;
 
 import lombok.extern.slf4j.Slf4j;
 
@@ -29,7 +28,6 @@ import org.lolaf.micrometros.consumer.meter.TargetCounter;
 import org.lolaf.micrometros.consumer.meter.TargetMeter;
 import org.lolaf.micrometros.consumer.meter.TargetMeters;
 import org.lolaf.micrometros.core.catalog.MeterDefinition;
-import org.lolaf.micrometros.core.counter.CounterRowsReader;
 
 /**
  * The target meters of one session that one recording thread feeds, by meter index. For that thread only.
@@ -40,8 +38,7 @@ public final class SessionMeters {
     private static final int INITIAL_METERS = 64;
 
     private final Path directory;
-    private final MeterRegistry targetRegistry;
-    private final CounterRowsReader counterRows;
+    private final TargetMeters targetMeters;
     private final long startTimeMillis;
     private final SampleClock sampleClock;
     private final int recorderIndex;
@@ -50,14 +47,12 @@ public final class SessionMeters {
 
     SessionMeters(
             Path directory,
-            MeterRegistry targetRegistry,
-            CounterRowsReader counterRows,
+            TargetMeters targetMeters,
             long startTimeMillis,
             SampleClock sampleClock,
             int recorderIndex) {
         this.directory = directory;
-        this.targetRegistry = targetRegistry;
-        this.counterRows = counterRows;
+        this.targetMeters = targetMeters;
         this.startTimeMillis = startTimeMillis;
         this.sampleClock = sampleClock;
         this.recorderIndex = recorderIndex;
@@ -68,9 +63,9 @@ public final class SessionMeters {
     public void add(int meterIndex, MeterDefinition definition) {
         TargetMeter meter;
         try {
-            meter = TargetMeters.register(definition, targetRegistry, counterRows);
+            meter = targetMeters.register(definition);
         } catch (RuntimeException | LinkageError e) {
-            log.error("Micrometros cannot create {} for {}: its samples are ignored", definition.name(), directory, e);
+            log.error("Micrometros cannot create {} for {}: it is not exported", definition.name(), directory, e);
             return;
         }
         if (meterIndex >= meters.length) {
@@ -106,8 +101,10 @@ public final class SessionMeters {
         removed.catchUp();
         meters[meterIndex] = null;
         counters.remove(removed);
-        if (!heldByAnotherIndex(removed.meter())) {
-            targetRegistry.remove(removed.meter());
+        for (Meter meter : removed.meters()) {
+            if (!heldByAnotherIndex(meter)) {
+                targetMeters.remove(meter);
+            }
         }
     }
 
@@ -121,7 +118,7 @@ public final class SessionMeters {
 
     private boolean heldByAnotherIndex(Meter meter) {
         for (TargetMeter held : meters) {
-            if (held != null && held.meter() == meter) {
+            if (held != null && held.meters().contains(meter)) {
                 return true;
             }
         }

@@ -15,13 +15,27 @@
  */
 package org.lolaf.micrometros.registry.meter;
 
+import java.util.concurrent.TimeUnit;
+import java.util.function.ToDoubleFunction;
+import java.util.function.ToLongFunction;
+
 import io.micrometer.core.instrument.Counter;
 import io.micrometer.core.instrument.DistributionSummary;
+import io.micrometer.core.instrument.FunctionCounter;
+import io.micrometer.core.instrument.FunctionTimer;
+import io.micrometer.core.instrument.Gauge;
+import io.micrometer.core.instrument.LongTaskTimer;
 import io.micrometer.core.instrument.Meter;
+import io.micrometer.core.instrument.TimeGauge;
 import io.micrometer.core.instrument.Timer;
 import io.micrometer.core.instrument.distribution.DistributionStatisticConfig;
 import io.micrometer.core.instrument.noop.NoopCounter;
 import io.micrometer.core.instrument.noop.NoopDistributionSummary;
+import io.micrometer.core.instrument.noop.NoopFunctionCounter;
+import io.micrometer.core.instrument.noop.NoopFunctionTimer;
+import io.micrometer.core.instrument.noop.NoopGauge;
+import io.micrometer.core.instrument.noop.NoopLongTaskTimer;
+import io.micrometer.core.instrument.noop.NoopTimeGauge;
 import io.micrometer.core.instrument.noop.NoopTimer;
 
 /**
@@ -43,6 +57,36 @@ public final class NoopMeterFactory implements MeterFactory {
     @Override
     public Counter counter(Meter.Id id) {
         return new NoopCounter(id);
+    }
+
+    @Override
+    public <T> Gauge gauge(Meter.Id id, T obj, ToDoubleFunction<T> function) {
+        return new NoopGauge(id);
+    }
+
+    @Override
+    public <T> TimeGauge timeGauge(Meter.Id id, T obj, TimeUnit functionUnit, ToDoubleFunction<T> function) {
+        return new NoopTimeGauge(id);
+    }
+
+    @Override
+    public LongTaskTimer longTaskTimer(Meter.Id id, DistributionStatisticConfig distribution) {
+        return new NoopLongTaskTimer(id);
+    }
+
+    @Override
+    public <T> FunctionCounter functionCounter(Meter.Id id, T obj, ToDoubleFunction<T> function) {
+        return new NoopFunctionCounter(id);
+    }
+
+    @Override
+    public <T> FunctionTimer functionTimer(
+            Meter.Id id,
+            T obj,
+            ToLongFunction<T> countFunction,
+            ToDoubleFunction<T> totalTimeFunction,
+            TimeUnit totalTimeFunctionUnit) {
+        return new NoopFunctionTimer(id);
     }
 
     @Override

@@ -38,6 +38,10 @@ class MeterDefinitionCodec {
             payload.putInt(definition.counterRowIndex());
             return;
         }
+        if (definition.type().polled()) {
+            payload.putInt(definition.polledRowIndex());
+            return;
+        }
         write(distributionOf(definition), payload);
         payload.putDouble(definition.scale());
     }
@@ -52,6 +56,9 @@ class MeterDefinitionCodec {
                 .tags(payload.getStringMap());
         if (type == MeterType.COUNTER) {
             return definition.counterRowIndex(payload.getInt()).build();
+        }
+        if (type.polled()) {
+            return definition.polledRowIndex(payload.getInt()).build();
         }
         return definition.distribution(readDistribution(payload)).scale(payload.getDouble()).build();
     }

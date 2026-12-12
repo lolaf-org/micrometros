@@ -23,6 +23,7 @@ import java.nio.file.Path;
 import java.time.Duration;
 import java.util.List;
 import java.util.concurrent.CopyOnWriteArrayList;
+import java.util.stream.Collectors;
 import java.util.stream.IntStream;
 
 import io.micrometer.core.instrument.Clock;
@@ -34,6 +35,7 @@ import io.micrometer.prometheusmetrics.PrometheusMeterRegistry;
 import io.prometheus.metrics.model.registry.PrometheusRegistry;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
@@ -115,6 +117,35 @@ class TwoProcessesTest {
         assertSessionEnded();
     }
 
+    /**
+     * The same metrics as Micrometer's own registry exports, with the values of the other process.
+     */
+    @Test
+    void the_jvm_metrics_of_a_process_are_exported_by_another() throws Exception {
+        PrometheusMeterRegistry ownRegistry = new PrometheusMeterRegistry(PrometheusConfig.DEFAULT);
+        JvmMetricsProducer.bindJvmMetrics(ownRegistry);
+        consume(1);
+        Process producer = JvmMetricsProducer.start(rootDirectory);
+        try {
+            await().atMost(WAIT).untilAsserted(() -> {
+                assertThat(targetRegistries).hasSize(1);
+                assertThat(metadata(targetRegistries.get(0))).isEqualTo(metadata(ownRegistry));
+            });
+            double startTime = producer.info().startInstant().orElseThrow().toEpochMilli() / 1_000.0;
+            assertThat(exported("process_start_time_seconds")).isCloseTo(startTime, within(5.0));
+            assertThat(exported("jvm_classes_loaded_classes")).isPositive();
+            double uptime = exported("process_uptime_seconds");
+            await().atMost(WAIT).until(() -> exported("process_uptime_seconds") > uptime);
+
+            producer.getOutputStream().close();
+
+            assertThat(producer.waitFor()).isZero();
+        } finally {
+            producer.destroyForcibly();
+        }
+        assertSessionEnded();
+    }
+
     private void awaitRingsGoneRound() {
         await().atMost(WAIT).until(() -> exportedSamples()
                 > RING_TURNS * RecordingProducer.THREADS * RecordingProducer.RING_CAPACITY);
@@ -177,12 +208,23 @@ class TwoProcessesTest {
      * @return what Prometheus would read, or zero if the meter is not exported yet
      */
     private double exported(String name, int meter) {
-        String series = name + "{meter=\"" + meter + "\"} ";
+        return exported(name + "{meter=\"" + meter + "\"}");
+    }
+
+    private double exported(String seriesName) {
+        String series = seriesName + " ";
         return targetRegistries.stream()
                 .flatMap(registry -> registry.scrape().lines())
                 .filter(line -> line.startsWith(series))
                 .mapToDouble(line -> Double.parseDouble(line.substring(series.length())))
                 .sum();
+    }
+
+    /**
+     * @return the name, the type and the description of each metric
+     */
+    private static List<String> metadata(PrometheusMeterRegistry registry) {
+        return registry.scrape().lines().filter(line -> line.startsWith("#")).sorted().collect(Collectors.toList());
     }
 
     private long unrecordedSamples() {

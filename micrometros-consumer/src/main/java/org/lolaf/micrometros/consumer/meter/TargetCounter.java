@@ -15,6 +15,8 @@
  */
 package org.lolaf.micrometros.consumer.meter;
 
+import java.util.List;
+
 import io.micrometer.core.instrument.Counter;
 import io.micrometer.core.instrument.Meter;
 
@@ -37,8 +39,8 @@ public final class TargetCounter implements TargetMeter {
     }
 
     @Override
-    public Meter meter() {
-        return counter;
+    public List<Meter> meters() {
+        return List.of(counter);
     }
 
     @Override

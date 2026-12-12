@@ -16,8 +16,7 @@ could mean.
 
 ## [0.9.0] - 2026-12-11
 
-The first release. Gauges, long task timers, function counters and function timers are accepted, but record nothing
-yet.
+The first release.
 
 ### Added
 
@@ -25,6 +24,10 @@ yet.
   summaries and counters only write each measurement, 16 bytes, into shared memory: no lock, no allocation, no waiting,
   and no histogram in your heap. Your Micrometer code stays the same, tags, percentiles and histograms included. It
   needs Java 11, `micrometer-core` and `slf4j-api`. See [Getting started](docs/getting-started.md).
+- **Gauges, time gauges, function counters, function timers and long task timers**, and so Micrometer's ready-made
+  metrics, such as those of the JVM. A thread of the registry reads them once a second by default: see
+  [`pollingInterval`](docs/settings.md#pollinginterval-how-often-gauges-are-read). The percentiles and histograms of
+  long task timers are not exported, nor are custom meters, those made with `Meter.builder`.
 - **The consumer application, `micrometros-consumer-boot`.** One per machine, it reads what every application records
   and records it into a standard Micrometer registry for each, which computes the histograms and percentiles and
   exports them. It needs Java 17, and also comes as a [container image](docs/docker.md).

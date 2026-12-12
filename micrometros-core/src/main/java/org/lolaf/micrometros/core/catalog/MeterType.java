@@ -27,11 +27,21 @@ import org.lolaf.micrometros.core.memory.UnsupportedFormatException;
 @RequiredArgsConstructor
 public enum MeterType {
 
-    TIMER(1),
-    DISTRIBUTION_SUMMARY(2),
-    COUNTER(3);
+    TIMER(1, false),
+    DISTRIBUTION_SUMMARY(2, false),
+    COUNTER(3, false),
+    GAUGE(4, true),
+    TIME_GAUGE(5, true),
+    FUNCTION_COUNTER(6, true),
+    FUNCTION_TIMER(7, true),
+    LONG_TASK_TIMER(8, true);
 
     private final int code;
+
+    /**
+     * Whether its value is read at an interval and kept in a polled row, rather than recorded.
+     */
+    private final boolean polled;
 
     static MeterType ofCode(int code) {
         for (MeterType type : values()) {

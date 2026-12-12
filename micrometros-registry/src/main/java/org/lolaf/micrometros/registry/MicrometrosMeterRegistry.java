@@ -29,13 +29,10 @@ import io.micrometer.core.instrument.LongTaskTimer;
 import io.micrometer.core.instrument.Measurement;
 import io.micrometer.core.instrument.Meter;
 import io.micrometer.core.instrument.MeterRegistry;
+import io.micrometer.core.instrument.TimeGauge;
 import io.micrometer.core.instrument.Timer;
 import io.micrometer.core.instrument.distribution.DistributionStatisticConfig;
 import io.micrometer.core.instrument.distribution.pause.PauseDetector;
-import io.micrometer.core.instrument.noop.NoopFunctionCounter;
-import io.micrometer.core.instrument.noop.NoopFunctionTimer;
-import io.micrometer.core.instrument.noop.NoopGauge;
-import io.micrometer.core.instrument.noop.NoopLongTaskTimer;
 import io.micrometer.core.instrument.noop.NoopMeter;
 
 import org.lolaf.micrometros.registry.meter.MeterFactory;
@@ -45,7 +42,10 @@ import org.lolaf.micrometros.registry.meter.MeterFactory;
  * value to memory shared with a consumer, which keeps the statistics and exports them.
  *
  * <p>It is write-only: a timer's or a distribution summary's count, total, maximum and snapshot read as zero
- * here, since keeping them would bring their cost back. A counter reads its real total.
+ * here, since keeping them would bring their cost back. The other meters read their real values.
+ *
+ * <p>A thread of the registry reads the gauges, the function meters and the long task timers at an interval, and the
+ * consumer exports what it last read.
  *
  * <p>It never fails the application: if the shared memory cannot be created, it logs one error and its meters
  * record nothing.
@@ -104,12 +104,18 @@ public class MicrometrosMeterRegistry extends MeterRegistry {
 
     @Override
     protected <T> Gauge newGauge(Meter.Id id, T obj, ToDoubleFunction<T> valueFunction) {
-        return new NoopGauge(id);
+        return meterFactory.gauge(id, obj, valueFunction);
+    }
+
+    @Override
+    protected <T> TimeGauge newTimeGauge(
+            Meter.Id id, T obj, TimeUnit valueFunctionUnit, ToDoubleFunction<T> valueFunction) {
+        return meterFactory.timeGauge(id, obj, valueFunctionUnit, valueFunction);
     }
 
     @Override
     protected LongTaskTimer newLongTaskTimer(Meter.Id id, DistributionStatisticConfig distribution) {
-        return new NoopLongTaskTimer(id);
+        return meterFactory.longTaskTimer(id, distribution);
     }
 
     @Override
@@ -119,12 +125,13 @@ public class MicrometrosMeterRegistry extends MeterRegistry {
             ToLongFunction<T> countFunction,
             ToDoubleFunction<T> totalTimeFunction,
             TimeUnit totalTimeFunctionUnit) {
-        return new NoopFunctionTimer(id);
+        return meterFactory.functionTimer(
+                id, obj, countFunction, totalTimeFunction, totalTimeFunctionUnit);
     }
 
     @Override
     protected <T> FunctionCounter newFunctionCounter(Meter.Id id, T obj, ToDoubleFunction<T> countFunction) {
-        return new NoopFunctionCounter(id);
+        return meterFactory.functionCounter(id, obj, countFunction);
     }
 
     @Override

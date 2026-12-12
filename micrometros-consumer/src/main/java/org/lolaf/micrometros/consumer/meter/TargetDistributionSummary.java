@@ -15,6 +15,8 @@
  */
 package org.lolaf.micrometros.consumer.meter;
 
+import java.util.List;
+
 import io.micrometer.core.instrument.DistributionSummary;
 import io.micrometer.core.instrument.Meter;
 
@@ -29,8 +31,8 @@ final class TargetDistributionSummary implements TargetMeter {
     private final DistributionSummary summary;
 
     @Override
-    public Meter meter() {
-        return summary;
+    public List<Meter> meters() {
+        return List.of(summary);
     }
 
     @Override

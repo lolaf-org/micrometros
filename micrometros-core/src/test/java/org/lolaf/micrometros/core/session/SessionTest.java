@@ -34,6 +34,8 @@ import org.lolaf.micrometros.core.counter.CounterRow;
 import org.lolaf.micrometros.core.counter.CounterRowsReader;
 import org.lolaf.micrometros.core.memory.MappedFileMemoryProvider;
 import org.lolaf.micrometros.core.memory.MemoryProvider;
+import org.lolaf.micrometros.core.polled.PolledRow;
+import org.lolaf.micrometros.core.polled.PolledRowsReader;
 import org.lolaf.micrometros.core.ring.FullRingPolicy;
 import org.lolaf.micrometros.core.ring.RingSetReader;
 
@@ -60,6 +62,7 @@ class SessionTest {
         session.rings().ring(2).write(0, 5, 42);
         CounterRow row = session.counterRows().allocate();
         row.add(2, 3);
+        session.polledRows().allocate().set(PolledRow.VALUE, 8);
         session.catalog().add(
                 MeterDefinition.builder().type(MeterType.COUNTER).name("orders").counterRowIndex(row.index()).build());
 
@@ -77,6 +80,7 @@ class SessionTest {
         assertThat(rings.reader(2).writePosition()).isEqualTo(1);
         assertThat(CatalogReader.open(memory).read(new NoEvents())).isEqualTo(1);
         assertThat(new CounterRowsReader(memory, file.ringCount()).row(0).sum()).isEqualTo(3);
+        assertThat(new PolledRowsReader(memory).row(0).get(PolledRow.VALUE)).isEqualTo(8);
     }
 
     @Test

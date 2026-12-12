@@ -54,6 +54,39 @@ public class MeterDefinitions {
                 .build();
     }
 
+    public static MeterDefinition gauge(Meter.Id id, int polledRowIndex) {
+        return polled(MeterType.GAUGE, id, polledRowIndex).baseUnit(id.getBaseUnit()).build();
+    }
+
+    /**
+     * Without its unit, like a timer.
+     */
+    public static MeterDefinition timeGauge(Meter.Id id, int polledRowIndex) {
+        return polled(MeterType.TIME_GAUGE, id, polledRowIndex).build();
+    }
+
+    /**
+     * Without its unit, like a timer.
+     */
+    public static MeterDefinition longTaskTimer(Meter.Id id, int polledRowIndex) {
+        return polled(MeterType.LONG_TASK_TIMER, id, polledRowIndex).build();
+    }
+
+    public static MeterDefinition functionCounter(Meter.Id id, int polledRowIndex) {
+        return polled(MeterType.FUNCTION_COUNTER, id, polledRowIndex).baseUnit(id.getBaseUnit()).build();
+    }
+
+    /**
+     * Without its unit, like a timer.
+     */
+    public static MeterDefinition functionTimer(Meter.Id id, int polledRowIndex) {
+        return polled(MeterType.FUNCTION_TIMER, id, polledRowIndex).build();
+    }
+
+    private static MeterDefinition.MeterDefinitionBuilder polled(MeterType type, Meter.Id id, int polledRowIndex) {
+        return definition(type, id).polledRowIndex(polledRowIndex);
+    }
+
     private static MeterDefinition.MeterDefinitionBuilder definition(MeterType type, Meter.Id id) {
         MeterDefinition.MeterDefinitionBuilder definition =
                 MeterDefinition.builder().type(type).name(id.getName()).description(id.getDescription());

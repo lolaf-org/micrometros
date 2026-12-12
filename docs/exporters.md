@@ -101,7 +101,7 @@ All the settings start with `micrometros.consumer.exporter.otlp.`
 | `base-time-unit` | `milliseconds` | The unit of the timers |
 | `histogram-flavor` | `explicit-bucket-histogram` | Or `base2-exponential-bucket-histogram` |
 | `histogram-flavor-per-meter.<prefix>` | none | The flavor of the meters whose name starts with the prefix |
-| `publish-max-gauge-for-histograms` | `true` | Sends the maximum of a histogram too |
+| `publish-max-gauge-for-histograms` | `true` | Sends the maximum of a histogram too. That of a long task timer is always sent |
 | `max-scale` | `20` | The highest scale of an exponential histogram |
 | `max-bucket-count` | `160` | The most buckets of an exponential histogram |
 | `max-buckets-per-meter.<prefix>` | none | The most buckets of the meters whose name starts with the prefix |

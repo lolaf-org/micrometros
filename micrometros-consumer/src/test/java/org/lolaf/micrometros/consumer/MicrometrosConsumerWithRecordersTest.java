@@ -16,7 +16,6 @@
 package org.lolaf.micrometros.consumer;
 
 import static org.assertj.core.api.Assertions.assertThat;
-import static org.awaitility.Awaitility.await;
 
 import java.time.Duration;
 import java.util.ArrayList;
@@ -66,7 +65,7 @@ class MicrometrosConsumerWithRecordersTest extends MicrometrosConsumerTest {
             thread.join();
         }
 
-        await().atMost(Duration.ofSeconds(30)).untilAsserted(() -> {
+        eventually().atMost(Duration.ofSeconds(30)).untilAsserted(() -> {
             for (int meter = 0; meter < METERS; meter++) {
                 Timer timer = targetRegistry().get("orders.latency").tag("route", "/" + meter).timer();
                 assertThat(timer.count()).isEqualTo(THREADS * SAMPLES_PER_THREAD_AND_METER);
@@ -83,7 +82,7 @@ class MicrometrosConsumerWithRecordersTest extends MicrometrosConsumerTest {
 
         consume();
 
-        await().atMost(Duration.ofSeconds(10)).untilAsserted(() -> {
+        eventually().untilAsserted(() -> {
             assertThat(latency(targetRegistry()).count()).isEqualTo(1);
             assertThat(healthRegistry().find("micrometros.consumer.recorder.busy").functionCounters()).hasSize(3);
             assertThat(healthRegistry().get("micrometros.consumer.reader.blocked").functionCounter().count())

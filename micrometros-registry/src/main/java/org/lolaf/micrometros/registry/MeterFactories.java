@@ -17,6 +17,7 @@ package org.lolaf.micrometros.registry;
 
 import java.io.UncheckedIOException;
 import java.nio.file.Path;
+import java.time.Duration;
 import java.util.List;
 import java.util.concurrent.TimeUnit;
 
@@ -61,7 +62,8 @@ class MeterFactories {
             SampleTimes sampleTimes = new SampleTimes(
                     cachedClock ? new CachedClock(settings.cachedClockPrecision()) : clock,
                     session.file().startTimeMillis());
-            return new SessionMeterFactory(session, clock, sampleTimes, baseTimeUnit);
+            return new SessionMeterFactory(
+                    session, clock, sampleTimes, baseTimeUnit, settings.pollingInterval());
         } catch (UncheckedIOException e) {
             log.error("Micrometros cannot create its session in {}: its meters record nothing", settings.rootDirectory(), e);
             return new NoopMeterFactory();
@@ -102,10 +104,8 @@ class MeterFactories {
         if (settings.rings() < 1) {
             throw new IllegalArgumentException("At least one ring is needed, not " + settings.rings());
         }
-        if (settings.cachedClockPrecision().isNegative() || settings.cachedClockPrecision().isZero()) {
-            throw new IllegalArgumentException(
-                    "The precision of the cached clock must be positive, not " + settings.cachedClockPrecision());
-        }
+        requirePositive("The precision of the cached clock", settings.cachedClockPrecision());
+        requirePositive("The polling interval", settings.pollingInterval());
         return SessionSettings.builder()
                 .rootDirectory(settings.rootDirectory())
                 .identity(ProducerIdentity.builder()
@@ -119,5 +119,11 @@ class MeterFactories {
                 .catalogSegmentSize(CATALOG_SEGMENT_SIZE)
                 .counterRowsPerSegment(COUNTER_ROWS_PER_SEGMENT)
                 .build();
+    }
+
+    private static void requirePositive(String name, Duration duration) {
+        if (duration.isNegative() || duration.isZero()) {
+            throw new IllegalArgumentException(name + " must be positive, not " + duration);
+        }
     }
 }

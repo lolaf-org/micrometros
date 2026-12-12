@@ -42,9 +42,6 @@ import com.github.valfirst.slf4jtest.LoggingEvent;
 import com.github.valfirst.slf4jtest.TestLoggerFactory;
 import io.micrometer.core.instrument.Counter;
 import io.micrometer.core.instrument.DistributionSummary;
-import io.micrometer.core.instrument.FunctionCounter;
-import io.micrometer.core.instrument.Gauge;
-import io.micrometer.core.instrument.LongTaskTimer;
 import io.micrometer.core.instrument.Meter;
 import io.micrometer.core.instrument.MockClock;
 import io.micrometer.core.instrument.Timer;
@@ -52,9 +49,6 @@ import io.micrometer.core.instrument.config.MeterFilter;
 import io.micrometer.core.instrument.distribution.DistributionStatisticConfig;
 import io.micrometer.core.instrument.noop.NoopCounter;
 import io.micrometer.core.instrument.noop.NoopDistributionSummary;
-import io.micrometer.core.instrument.noop.NoopFunctionCounter;
-import io.micrometer.core.instrument.noop.NoopGauge;
-import io.micrometer.core.instrument.noop.NoopLongTaskTimer;
 import io.micrometer.core.instrument.noop.NoopMeter;
 import io.micrometer.core.instrument.noop.NoopTimer;
 import org.junit.jupiter.api.AfterEach;
@@ -340,21 +334,12 @@ class MicrometrosMeterRegistryTest {
     }
 
     @Test
-    void the_meters_not_carried_yet_do_nothing_and_are_not_in_the_catalog() {
+    void a_custom_meter_does_nothing_and_is_not_in_the_catalog() {
         MicrometrosMeterRegistry registry = registry();
-        List<String> orders = new ArrayList<>();
 
-        Gauge gauge = Gauge.builder("orders.open", orders, List::size).register(registry);
-        FunctionCounter functionCounter =
-                FunctionCounter.builder("orders.seen", orders, List::size).register(registry);
-        LongTaskTimer longTaskTimer = LongTaskTimer.builder("batch").register(registry);
-        registry.more().timer("cache.gets", List.of(), orders, List::size, List::size, TimeUnit.SECONDS);
         Meter custom = Meter.builder("custom", Meter.Type.OTHER, List.of()).register(registry);
-        registry.remove(gauge);
+        registry.remove(custom);
 
-        assertThat(gauge).isInstanceOf(NoopGauge.class);
-        assertThat(functionCounter).isInstanceOf(NoopFunctionCounter.class);
-        assertThat(longTaskTimer).isInstanceOf(NoopLongTaskTimer.class);
         assertThat(custom).isInstanceOf(NoopMeter.class);
         assertThat(probe().added()).isEmpty();
         assertThat(probe().removed()).isEmpty();
@@ -490,6 +475,9 @@ class MicrometrosMeterRegistryTest {
                         () -> new MicrometrosMeterRegistry(settings().cachedClockPrecision(Duration.ZERO).build()))
                 .isInstanceOf(IllegalArgumentException.class)
                 .hasMessageContaining("precision");
+        assertThatThrownBy(() -> new MicrometrosMeterRegistry(settings().pollingInterval(Duration.ZERO).build()))
+                .isInstanceOf(IllegalArgumentException.class)
+                .hasMessageContaining("polling interval");
         assertThat(rootDirectory).isEmptyDirectory();
     }
 

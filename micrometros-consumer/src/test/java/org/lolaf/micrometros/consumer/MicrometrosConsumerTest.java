@@ -46,8 +46,10 @@ import io.micrometer.core.instrument.MockClock;
 import io.micrometer.core.instrument.Timer;
 import io.micrometer.core.instrument.distribution.CountAtBucket;
 import io.micrometer.core.instrument.distribution.ValueAtPercentile;
+import io.micrometer.core.instrument.search.MeterNotFoundException;
 import io.micrometer.core.instrument.simple.SimpleConfig;
 import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
+import org.awaitility.core.ConditionFactory;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -112,7 +114,7 @@ class MicrometrosConsumerTest {
         DistributionSummary.builder("orders.size").baseUnit("bytes").scale(2).register(producer).record(5);
         producer.counter("orders.placed").increment(3.5);
 
-        await().atMost(WAIT).untilAsserted(() -> {
+        eventually().untilAsserted(() -> {
             Timer target = targetRegistry().get("orders.latency").tag("route", "/orders").timer();
             assertThat(target.count()).isEqualTo(2);
             assertThat(target.totalTime(TimeUnit.MILLISECONDS)).isEqualTo(40);
@@ -131,7 +133,7 @@ class MicrometrosConsumerTest {
 
         consume();
 
-        await().atMost(WAIT).untilAsserted(() -> assertThat(identities).containsExactly(ProducerIdentity.builder()
+        eventually().untilAsserted(() -> assertThat(identities).containsExactly(ProducerIdentity.builder()
                 .applicationName("orders")
                 .instanceName("orders-1")
                 .attribute("service.version", "1.4.2")
@@ -147,7 +149,7 @@ class MicrometrosConsumerTest {
         clock.add(Duration.ofSeconds(5));
         latency.record(Duration.ofMillis(10));
 
-        await().atMost(WAIT).untilAsserted(() -> {
+        eventually().untilAsserted(() -> {
             assertThat(latency(targetRegistry()).count()).isEqualTo(1);
             assertThat(targetRegistry().config().clock().wallTime()).isEqualTo(clock.wallTime());
         });
@@ -166,7 +168,7 @@ class MicrometrosConsumerTest {
         Timer plain = producer.timer("orders.plain");
         plain.record(Duration.ofMillis(50));
 
-        await().atMost(WAIT).untilAsserted(() -> {
+        eventually().untilAsserted(() -> {
             Timer target = latency(targetRegistry());
             assertThat(target.takeSnapshot().percentileValues())
                     .extracting(ValueAtPercentile::percentile)
@@ -186,11 +188,11 @@ class MicrometrosConsumerTest {
         consume();
         Timer latency = producer.timer("orders.latency");
         latency.record(Duration.ofMillis(10));
-        await().atMost(WAIT).untilAsserted(() -> assertThat(latency(targetRegistry()).count()).isEqualTo(1));
+        eventually().untilAsserted(() -> assertThat(latency(targetRegistry()).count()).isEqualTo(1));
 
         producer.remove(latency);
 
-        await().atMost(WAIT).untilAsserted(
+        eventually().untilAsserted(
                 () -> assertThat(targetRegistry().find("orders.latency").timer()).isNull());
     }
 
@@ -201,12 +203,12 @@ class MicrometrosConsumerTest {
         Timer latency = producer.timer("orders.latency");
         latency.record(Duration.ofMillis(10));
         producer.remove(latency);
-        await().atMost(WAIT).untilAsserted(
+        eventually().untilAsserted(
                 () -> assertThat(targetRegistry().find("orders.latency").timer()).isNull());
 
         producer.timer("orders.latency").record(Duration.ofMillis(20));
 
-        await().atMost(WAIT).untilAsserted(() -> {
+        eventually().untilAsserted(() -> {
             assertThat(latency(targetRegistry()).count()).isEqualTo(1);
             assertThat(latency(targetRegistry()).totalTime(TimeUnit.MILLISECONDS)).isEqualTo(20);
         });
@@ -222,7 +224,7 @@ class MicrometrosConsumerTest {
 
         consume();
 
-        await().atMost(WAIT).untilAsserted(() -> assertThat(latency(targetRegistry()).count()).isEqualTo(2));
+        eventually().untilAsserted(() -> assertThat(latency(targetRegistry()).count()).isEqualTo(2));
     }
 
     @Test
@@ -231,12 +233,12 @@ class MicrometrosConsumerTest {
         Counter placed = producer.counter("orders.placed");
         placed.increment(2);
         consume();
-        await().atMost(WAIT).untilAsserted(
+        eventually().untilAsserted(
                 () -> assertThat(targetRegistry().get("orders.placed").counter().count()).isEqualTo(2));
 
         placed.increment(5);
 
-        await().atMost(WAIT).untilAsserted(
+        eventually().untilAsserted(
                 () -> assertThat(targetRegistry().get("orders.placed").counter().count()).isEqualTo(7));
     }
 
@@ -250,7 +252,7 @@ class MicrometrosConsumerTest {
 
         consume(ConsumerSettings.builder().maxSampleAge(Duration.ofSeconds(1)));
 
-        await().atMost(WAIT).untilAsserted(() -> {
+        eventually().untilAsserted(() -> {
             assertThat(latency(targetRegistry()).totalTime(TimeUnit.MILLISECONDS)).isEqualTo(20);
             assertThat(healthRegistry.get("micrometros.consumer.samples.expired").functionCounter().count())
                     .isEqualTo(1);
@@ -267,7 +269,7 @@ class MicrometrosConsumerTest {
 
         consume();
 
-        await().atMost(WAIT).untilAsserted(() -> {
+        eventually().untilAsserted(() -> {
             assertThat(latency(targetRegistry()).count()).isEqualTo(3);
             assertThat(healthRegistry.get("micrometros.consumer.samples.lost")
                             .tag("application", "orders")
@@ -288,7 +290,7 @@ class MicrometrosConsumerTest {
 
         consume();
 
-        await().atMost(WAIT).untilAsserted(() -> {
+        eventually().untilAsserted(() -> {
             assertThat(latency(targetRegistry()).count()).isEqualTo(4);
             assertThat(healthRegistry.get("micrometros.consumer.samples.dropped").functionCounter().count())
                     .isEqualTo(2);
@@ -303,7 +305,7 @@ class MicrometrosConsumerTest {
 
         consume();
 
-        await().atMost(WAIT).untilAsserted(() -> {
+        eventually().untilAsserted(() -> {
             assertThat(healthRegistry.get("micrometros.consumer.sessions").gauge().value()).isEqualTo(1);
             assertThat(healthRegistry.get("micrometros.consumer.lag").gauge().value()).isZero();
             assertThat(healthRegistry.get("micrometros.consumer.reader.busy").functionCounter().count())
@@ -318,7 +320,7 @@ class MicrometrosConsumerTest {
 
         consume();
 
-        await().atMost(WAIT).untilAsserted(() -> {
+        eventually().untilAsserted(() -> {
             assertThat(identities).extracting(ProducerIdentity::applicationName)
                     .containsExactlyInAnyOrder("orders", "billing");
             assertThat(targetRegistries).extracting(registry -> latency(registry).count())
@@ -334,7 +336,7 @@ class MicrometrosConsumerTest {
 
         consume();
 
-        await().atMost(WAIT).untilAsserted(() -> assertThat(latency(targetRegistry()).count()).isEqualTo(1));
+        eventually().untilAsserted(() -> assertThat(latency(targetRegistry()).count()).isEqualTo(1));
         await().pollDelay(Duration.ofMillis(100)).atMost(WAIT).untilAsserted(() -> assertThat(errors())
                 .extracting(LoggingEvent::getFormattedMessage)
                 .containsExactly("Micrometros cannot consume " + broken));
@@ -352,7 +354,7 @@ class MicrometrosConsumerTest {
             return targetRegistry(identity, sampleClock);
         });
 
-        await().atMost(WAIT).untilAsserted(() -> {
+        eventually().untilAsserted(() -> {
             assertThat(latency(targetRegistry()).count()).isEqualTo(1);
             assertThat(errors()).hasSize(1);
         });
@@ -369,7 +371,7 @@ class MicrometrosConsumerTest {
             return targetRegistry(identity, sampleClock);
         });
 
-        await().atMost(WAIT).untilAsserted(() -> {
+        eventually().untilAsserted(() -> {
             assertThat(latency(targetRegistry()).count()).isEqualTo(1);
             assertThat(errors()).extracting(LoggingEvent::getFormattedMessage)
                     .singleElement().asString().startsWith("Micrometros cannot consume");
@@ -382,7 +384,7 @@ class MicrometrosConsumerTest {
         producer("orders");
         consume();
         assertThat(consumer.isRunning()).isTrue();
-        await().atMost(WAIT).until(() -> consumer.sessionCount() == 1);
+        eventually().until(() -> consumer.sessionCount() == 1);
 
         consumer.close();
 
@@ -397,7 +399,7 @@ class MicrometrosConsumerTest {
     void it_does_not_run_once_a_thread_failed() {
         failAThread(ConsumerSettings.builder());
 
-        await().atMost(WAIT).untilAsserted(() -> {
+        eventually().untilAsserted(() -> {
             assertThat(consumer.isRunning()).isFalse();
             assertThat(errors()).extracting(LoggingEvent::getFormattedMessage)
                     .anyMatch(message -> message.endsWith("thread failed"));
@@ -407,7 +409,7 @@ class MicrometrosConsumerTest {
     @Test
     void it_closes_even_when_a_failed_thread_leaves_its_dispatch_ring_full() {
         failAThread(ConsumerSettings.builder().dispatchRingCapacity(64));
-        await().atMost(WAIT).until(() -> !consumer.isRunning());
+        eventually().until(() -> !consumer.isRunning());
         LockSupport.parkNanos(Duration.ofSeconds(1).toNanos());
         MicrometrosConsumer failed = consumer;
         consumer = null;
@@ -419,7 +421,7 @@ class MicrometrosConsumerTest {
     void closing_the_consumer_closes_the_target_registries() {
         producer("orders");
         consume();
-        await().atMost(WAIT).until(() -> !targetRegistries.isEmpty());
+        eventually().until(() -> !targetRegistries.isEmpty());
 
         consumer.close();
 
@@ -431,7 +433,7 @@ class MicrometrosConsumerTest {
     void closing_the_consumer_right_after_a_producer_exports_its_last_samples() {
         MicrometrosMeterRegistry producer = producer("orders");
         consumeOnce();
-        await().atMost(WAIT).until(() -> !targetRegistries.isEmpty());
+        eventually().until(() -> !targetRegistries.isEmpty());
 
         producer.timer("orders.latency").record(Duration.ofMillis(10));
         producer.counter("orders.placed").increment();
@@ -446,7 +448,7 @@ class MicrometrosConsumerTest {
     @Test
     void closing_the_consumer_exports_a_producer_not_discovered_yet() {
         consumeOnce();
-        await().atMost(WAIT).until(() ->
+        eventually().until(() ->
                 healthRegistry.get("micrometros.consumer.reader.busy").functionCounter().count() > 0);
 
         MicrometrosMeterRegistry producer = producer("orders");
@@ -464,7 +466,7 @@ class MicrometrosConsumerTest {
     void closing_the_consumer_exports_a_running_producer_and_leaves_its_session() {
         MicrometrosMeterRegistry producer = producer("orders");
         consumeOnce();
-        await().atMost(WAIT).until(() -> !targetRegistries.isEmpty());
+        eventually().until(() -> !targetRegistries.isEmpty());
 
         producer.timer("orders.latency").record(Duration.ofMillis(10));
         consumer.close();
@@ -488,15 +490,15 @@ class MicrometrosConsumerTest {
                         : targetRegistry(identity, sampleClock));
 
         billing.close();
-        await().atMost(WAIT).until(() -> closing.getCount() == 0);
+        eventually().until(() -> closing.getCount() == 0);
         orders.timer("orders.latency").record(Duration.ofMillis(10));
 
-        await().atMost(WAIT).untilAsserted(() -> assertThat(latency(targetRegistry()).count()).isEqualTo(1));
+        eventually().untilAsserted(() -> assertThat(latency(targetRegistry()).count()).isEqualTo(1));
         assertThat(SessionDirectories.list(rootDirectory)).hasSize(2);
         assertThat(healthRegistry.find("micrometros.consumer.lag").tag("application", "billing").gauge()).isNull();
 
         backendAnswers.countDown();
-        await().atMost(WAIT).untilAsserted(() -> assertThat(SessionDirectories.list(rootDirectory)).hasSize(1));
+        eventually().untilAsserted(() -> assertThat(SessionDirectories.list(rootDirectory)).hasSize(1));
     }
 
     @Test
@@ -511,7 +513,7 @@ class MicrometrosConsumerTest {
                 closed.set(true);
             });
         });
-        await().atMost(WAIT).untilTrue(created);
+        eventually().untilTrue(created);
 
         consumer.close();
 
@@ -531,11 +533,11 @@ class MicrometrosConsumerTest {
                             throw new IllegalStateException("The backend is gone");
                         })
                         : targetRegistry(identity, sampleClock));
-        await().atMost(WAIT).untilAsserted(() -> assertThat(latency(targetRegistry()).count()).isEqualTo(1));
+        eventually().untilAsserted(() -> assertThat(latency(targetRegistry()).count()).isEqualTo(1));
 
         orders.close();
 
-        await().atMost(WAIT).untilAsserted(() -> {
+        eventually().untilAsserted(() -> {
             assertThat(session).doesNotExist();
             assertThat(TestLoggerFactory.getAllLoggingEvents())
                     .extracting(LoggingEvent::getLevel, LoggingEvent::getFormattedMessage)
@@ -548,11 +550,11 @@ class MicrometrosConsumerTest {
         MicrometrosMeterRegistry producer = producer("orders");
         producer.timer("orders.latency").record(Duration.ofMillis(10));
         consume();
-        await().atMost(WAIT).untilAsserted(() -> assertThat(latency(targetRegistry()).count()).isEqualTo(1));
+        eventually().untilAsserted(() -> assertThat(latency(targetRegistry()).count()).isEqualTo(1));
 
         corruptNextCatalogEvent();
 
-        await().atMost(WAIT).untilAsserted(() -> {
+        eventually().untilAsserted(() -> {
             assertThat(targetRegistry().isClosed()).isTrue();
             assertThat(healthRegistry.get("micrometros.consumer.sessions").gauge().value()).isZero();
             assertThat(errors()).extracting(LoggingEvent::getFormattedMessage)
@@ -565,12 +567,12 @@ class MicrometrosConsumerTest {
         MicrometrosMeterRegistry producer = producer("orders");
         Path session = sessionDirectory(producer);
         consume();
-        await().atMost(WAIT).until(() -> !targetRegistries.isEmpty());
+        eventually().until(() -> !targetRegistries.isEmpty());
 
         producer.timer("orders.latency").record(Duration.ofMillis(10));
         producer.close();
 
-        await().atMost(WAIT).untilAsserted(() -> {
+        eventually().untilAsserted(() -> {
             assertThat(targetRegistry().isClosed()).isTrue();
             assertThat(latency(targetRegistry()).count()).isEqualTo(1);
             assertThat(rootDirectory).isEmptyDirectory();
@@ -590,7 +592,7 @@ class MicrometrosConsumerTest {
 
         consume();
 
-        await().atMost(WAIT).untilAsserted(() -> {
+        eventually().untilAsserted(() -> {
             assertThat(targetRegistry().isClosed()).isTrue();
             assertThat(latency(targetRegistry()).count()).isEqualTo(ProducerProcess.LATENCIES);
             assertThat(rootDirectory).isEmptyDirectory();
@@ -613,7 +615,7 @@ class MicrometrosConsumerTest {
         assertThat(targetRegistries).isEmpty();
         otherConsumer.close();
 
-        await().atMost(WAIT).untilAsserted(() -> assertThat(latency(targetRegistry()).count()).isEqualTo(1));
+        eventually().untilAsserted(() -> assertThat(latency(targetRegistry()).count()).isEqualTo(1));
     }
 
     @Test
@@ -622,7 +624,7 @@ class MicrometrosConsumerTest {
         producer.timer("orders.latency").record(Duration.ofMillis(10));
         producer.counter("orders.placed").increment();
         consume();
-        await().atMost(WAIT).untilAsserted(() -> assertThat(latency(targetRegistry()).count()).isEqualTo(1));
+        eventually().untilAsserted(() -> assertThat(latency(targetRegistry()).count()).isEqualTo(1));
         consumer.close();
 
         producer.timer("orders.latency").record(Duration.ofMillis(20));
@@ -630,7 +632,7 @@ class MicrometrosConsumerTest {
         producer.counter("orders.placed").increment(2);
         consume();
 
-        await().atMost(WAIT).untilAsserted(() -> {
+        eventually().untilAsserted(() -> {
             assertThat(targetRegistries).hasSize(2);
             MeterRegistry restarted = targetRegistries.get(1);
             assertThat(latency(restarted).count()).isEqualTo(2);
@@ -647,7 +649,7 @@ class MicrometrosConsumerTest {
 
         consume();
 
-        await().atMost(WAIT).untilAsserted(() -> {
+        eventually().untilAsserted(() -> {
             assertThat(rootDirectory).isEmptyDirectory();
             assertThat(TestLoggerFactory.getAllLoggingEvents()).extracting(LoggingEvent::getFormattedMessage)
                     .contains("Micrometros deleted " + session + ": its producer died while creating it");
@@ -755,6 +757,13 @@ class MicrometrosConsumerTest {
         } catch (InterruptedException e) {
             Thread.currentThread().interrupt();
         }
+    }
+
+    /**
+     * The target registry is there before its meters.
+     */
+    static ConditionFactory eventually() {
+        return await().atMost(WAIT).ignoreExceptionsInstanceOf(MeterNotFoundException.class);
     }
 
     MeterRegistry targetRegistry() {
