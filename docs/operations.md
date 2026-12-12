@@ -30,7 +30,8 @@ Queries such as Prometheus's `rate()` allow for that.
 ## Upgrading
 
 **Upgrade your applications and the consumer separately, in any order.** What must match is the version of the files
-they share, which changes rarely; the changelog says when it does.
+they share, which changes rarely; the changelog says when it does. [The file format](format.md)
+describes it.
 
 - **To upgrade the consumer**, stop it and start the new one. Upgrade its [exporters](exporters.md) with it: they must
   be of the same version.

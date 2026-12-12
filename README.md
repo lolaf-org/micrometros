@@ -114,6 +114,7 @@ Micrometros is available on [Maven Central](https://central.sonatype.com/artifac
 ## Documentation
 
 - [Getting started](docs/getting-started.md): from the Maven dependency to your first metrics in Prometheus
+- [Spring Boot](docs/spring-boot.md): recording in a Spring Boot application
 - [Performance](docs/performance.md): the measurements, and how they were made
 - [Exporters](docs/exporters.md): choosing the Micrometer registry that exports your metrics
 - [Containers](docs/docker.md): running the consumer with Docker or Kubernetes
@@ -121,6 +122,13 @@ Micrometros is available on [Maven Central](https://central.sonatype.com/artifac
 - [Operations](docs/operations.md): what happens when something stops, and how to upgrade
 - [Monitoring](docs/monitoring.md): the consumer's health and its own metrics
 - [Examples](micrometros-examples/README.md): complete programs to run
+- [The file format](docs/format.md): what is in the shared memory, for those who change Micrometros
+
+## Support
+
+Support is community only, on a best-effort basis: [issues](https://github.com/lolaf-org/micrometros/issues) are read and
+answered, with no guaranteed response time. To contribute, see [CONTRIBUTING.md](CONTRIBUTING.md); to report a security
+problem, see [SECURITY.md](SECURITY.md).
 
 ## Licence
 

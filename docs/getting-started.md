@@ -24,6 +24,8 @@ orders_placed_total{application="shop"} 1000.0
 
 The next steps do the same with your application, and the export in a JVM of its own.
 
+**With Spring Boot**, replace step 2 by [these instructions](spring-boot.md).
+
 ## 2. Record in your application
 
 Add the registry, where `micrometros.version` is a property of your POM with the latest version:
@@ -176,6 +178,7 @@ consumer may take yours.
 
 ## Next
 
+- [Spring Boot](spring-boot.md): recording in a Spring Boot application
 - [Examples](../micrometros-examples/README.md): programs to run and to copy from
 - [Settings](settings.md): yours and the consumer's, and when to change them
 - [Operations](operations.md): what happens when something stops, and how to upgrade

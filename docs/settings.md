@@ -83,6 +83,8 @@ gauges, function counters, function timers and long task timers. Without any of 
   rates computed from a function counter when the two are close.
 - **Your functions should return quickly.** One that blocks delays the other meters of this kind, but never the threads
   that record.
+- **The functions may allocate**, as do several of those Micrometer and Spring Boot provide. A longer interval makes
+  less garbage: see [Spring Boot's gauges](spring-boot.md#spring-boots-gauges).
 - **A function that fails** is logged once. A counter or a timer then keeps its last value, and a gauge becomes `NaN`,
   as Micrometer's do.
 
