@@ -18,7 +18,9 @@ package org.lolaf.micrometros.registry;
 import java.io.UncheckedIOException;
 import java.nio.file.Path;
 import java.time.Duration;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.concurrent.TimeUnit;
 
 import io.micrometer.core.instrument.Clock;
@@ -65,7 +67,8 @@ class MeterFactories {
             return new SessionMeterFactory(
                     session, clock, sampleTimes, baseTimeUnit, settings.pollingInterval());
         } catch (UncheckedIOException e) {
-            log.error("Micrometros cannot create its session in {}: its meters record nothing", settings.rootDirectory(), e);
+            log.error("Micrometros cannot create its session in {}: its meters record nothing",
+                    settings.rootDirectory(), e);
             return new NoopMeterFactory();
         }
     }
@@ -115,7 +118,7 @@ class MeterFactories {
                 .identity(ProducerIdentity.builder()
                         .applicationName(settings.applicationName())
                         .instanceName(settings.instanceName())
-                        .attributes(settings.attributes())
+                        .attributes(attributesWithAValue(settings))
                         .build())
                 .ringCount(settings.rings() + 1)
                 .ringCapacity(settings.ringCapacity())
@@ -124,6 +127,21 @@ class MeterFactories {
                 .counterRowsPerSegment(COUNTER_ROWS_PER_SEGMENT)
                 .snapshotInterval(settings.snapshotInterval())
                 .build();
+    }
+
+    /**
+     * One without a value is common: the version of an application started from its classes, for instance.
+     */
+    private static Map<String, String> attributesWithAValue(MicrometrosSettings settings) {
+        Map<String, String> attributes = new LinkedHashMap<>(settings.attributes());
+        attributes.entrySet().removeIf(attribute -> {
+            boolean incomplete = attribute.getKey() == null || attribute.getValue() == null;
+            if (incomplete) {
+                log.warn("Micrometros does not export the attribute {}: it has no value", attribute.getKey());
+            }
+            return incomplete;
+        });
+        return attributes;
     }
 
     private static void requirePositive(String name, Duration duration) {

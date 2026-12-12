@@ -27,7 +27,7 @@ import org.lolaf.micrometros.core.polled.PolledRow;
 import org.lolaf.micrometros.core.polled.PolledRows;
 
 /**
- * A meter the poller polls. For that thread only, apart from its removal.
+ * A meter the poller polls. For that thread only, apart from its removal, which the application's thread does.
  */
 final class PolledMeter {
 
@@ -63,15 +63,16 @@ final class PolledMeter {
     }
 
     /**
-     * Once polled: the consumer would export a zero that the meter never was.
+     * Once polled: the consumer would export a zero that the meter never was. Does nothing once removed.
      */
-    void enterIn(Catalog catalog) {
-        if (meterIndex == NOT_ENTERED) {
+    synchronized void enterIn(Catalog catalog) {
+        if (!removed && meterIndex == NOT_ENTERED) {
             meterIndex = catalog.add(definitionByRowIndex.apply(row.index()));
         }
     }
 
-    void removeFrom(Catalog catalog) {
+    synchronized void removeFrom(Catalog catalog) {
+        removed = true;
         if (meterIndex != NOT_ENTERED) {
             catalog.remove(meterIndex);
         }
@@ -84,10 +85,6 @@ final class PolledMeter {
         boolean first = !failed;
         failed = true;
         return first;
-    }
-
-    void markRemoved() {
-        removed = true;
     }
 
     boolean isRemoved() {

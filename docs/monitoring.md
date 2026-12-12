@@ -33,7 +33,8 @@ Give a sidecar no readiness probe: your application would receive no traffic whi
 The consumer's own metrics are exported like those of any application, under the name `micrometros-consumer`. With
 several [exporters](exporters.md#several-exporters), one of them must therefore match that name.
 
-For each application, whose name is in the `application` tag, with its `instance` and its `pid`:
+For each application, whose name is in the `application` tag, with its `instance`, its `pid`, and the directory of its
+files in `session`:
 
 | Metric | What it is | What to do about it |
 |---|---|---|

@@ -365,6 +365,16 @@ class MicrometrosMeterRegistryTest {
     }
 
     @Test
+    void an_attribute_without_a_value_is_left_out_and_warned_of() {
+        new MicrometrosMeterRegistry(
+                settings().attribute("service.version", null).attribute("env", "test").build(), clock);
+
+        assertThat(probe().file().identity().attributes()).containsExactly(Map.entry("env", "test"));
+        assertThat(TestLoggerFactory.getAllLoggingEvents()).extracting(LoggingEvent::getFormattedMessage)
+                .contains("Micrometros does not export the attribute service.version: it has no value");
+    }
+
+    @Test
     void closing_the_registry_tells_the_consumer_no_more_samples_come() {
         MicrometrosMeterRegistry registry = registry();
         ConsumerProbe probe = probe();
@@ -441,6 +451,20 @@ class MicrometrosMeterRegistryTest {
         assertThat(probe.drain()).as("the timer entered before the failure").hasSize(1);
         assertThat(errors()).as("one error, the next failures at debug level").hasSize(1);
         assertThat(errors().get(0).getFormattedMessage()).contains("orders").contains("records nothing");
+    }
+
+    @Test
+    void a_meter_registered_by_an_interrupted_thread_records_and_leaves_it_interrupted() {
+        Thread.currentThread().interrupt();
+        MicrometrosMeterRegistry registry = registry();
+        registry.counter("orders").increment();
+        registry.timer("order.latency").record(1, TimeUnit.NANOSECONDS);
+
+        assertThat(Thread.interrupted()).isTrue();
+        ConsumerProbe probe = probe();
+        assertThat(probe.counter(0)).isEqualTo(1);
+        assertThat(probe.drain()).hasSize(1);
+        assertThat(errors()).isEmpty();
     }
 
     @Test

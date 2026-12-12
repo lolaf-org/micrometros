@@ -18,7 +18,6 @@ package org.lolaf.micrometros.consumer.reader;
 import java.time.Duration;
 import java.util.ArrayDeque;
 import java.util.ArrayList;
-import java.util.Iterator;
 import java.util.List;
 import java.util.Queue;
 import java.util.concurrent.atomic.AtomicInteger;
@@ -56,6 +55,7 @@ public final class ReaderThread {
     private final AtomicInteger sessionCount;
     private final TimeCounter busyTime;
     private final StoppableThread thread;
+    private volatile boolean failed;
     private long endedPasses;
 
     public ReaderThread(
@@ -77,8 +77,8 @@ public final class ReaderThread {
         this.busyTime = new TimeCounter(healthRegistry, "micrometros.consumer.reader.busy",
                 "Time the reader thread spent draining rather than waiting: near one second per second, it cannot"
                         + " keep up");
-        this.thread = new StoppableThread("micrometros-reader", this::run, failure ->
-                log.error("Micrometros consumes nothing any more: its reader thread failed", failure));
+        this.thread = new StoppableThread("micrometros-reader", this::run, this::fail);
+        this.failed = false;
         this.endedPasses = 0;
         Gauge.builder("micrometros.consumer.sessions", sessionCount, AtomicInteger::get)
                 .description("Producer sessions being consumed")
@@ -91,7 +91,7 @@ public final class ReaderThread {
     }
 
     public boolean isRunning() {
-        return thread.isAlive() && recording.isRunning();
+        return !failed && thread.isAlive() && recording.isRunning();
     }
 
     public int sessionCount() {
@@ -120,22 +120,35 @@ public final class ReaderThread {
             idleStrategy.idle(read);
         }
         lastPass();
+        releaseSessions();
+    }
+
+    /**
+     * On the failed thread. Another consumer can then take up the sessions, one of this JVM included.
+     */
+    private void fail(Throwable failure) {
+        failed = true;
+        log.error("Micrometros consumes nothing any more: its reader thread failed", failure);
+        releaseSessions();
+    }
+
+    private void releaseSessions() {
         recording.stop();
         closeSessions();
     }
 
     /**
-     * Ended sessions are retired before new ones are taken up: a producer started again may have the health meters
-     * of the one it replaces.
+     * New sessions are taken up once the pass has ended: their clock would otherwise be at the time of a pass that
+     * read none of their samples.
      */
     private int pass(boolean discoveryPass) {
         long now = clock.wallTime();
         int read = drainSessions(now, discoveryPass);
+        recording.passEnded(now);
+        endedPasses++;
         if (discoveryPass) {
             takeUpNewSessions();
         }
-        recording.passEnded(now);
-        endedPasses++;
         closeRetiredSessions();
         return read;
     }
@@ -161,8 +174,9 @@ public final class ReaderThread {
 
     private int drainSessions(long now, boolean lookForEnds) {
         int read = 0;
-        for (Iterator<ConsumedSession> remaining = sessions.iterator(); remaining.hasNext();) {
-            ConsumedSession session = remaining.next();
+        int index = 0;
+        while (index < sessions.size()) {
+            ConsumedSession session = sessions.get(index);
             boolean over;
             try {
                 read += session.drainPass(now, lookForEnds);
@@ -172,8 +186,10 @@ public final class ReaderThread {
                 over = true;
             }
             if (over) {
-                remaining.remove();
+                sessions.remove(index);
                 retire(session);
+            } else {
+                index++;
             }
         }
         return read;
@@ -190,7 +206,10 @@ public final class ReaderThread {
     }
 
     private static void logEnd(ConsumedSession session) {
-        if (session.producerClosed()) {
+        if (session.filesDeleted()) {
+            log.error("Micrometros stops consuming {}: its files were deleted, by neither its producer nor a consumer."
+                    + " If the producer still runs, start it again for its metrics to be exported", session.directory());
+        } else if (session.producerClosed()) {
             log.info("Micrometros consumed {} to its end: its producer closed", session.directory());
         } else {
             log.warn("Micrometros consumed {} to its end: its producer stopped without closing",

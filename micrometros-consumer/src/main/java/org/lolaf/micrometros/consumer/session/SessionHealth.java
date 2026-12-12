@@ -15,6 +15,7 @@
  */
 package org.lolaf.micrometros.consumer.session;
 
+import java.nio.file.Path;
 import java.util.List;
 import java.util.concurrent.TimeUnit;
 import java.util.function.ToDoubleFunction;
@@ -39,16 +40,24 @@ final class SessionHealth {
     private final List<Meter> meters;
 
     /**
-     * @param clock what the lag of the sample clock is measured from
+     * @param directory names the session, as two can have the same application, instance and process id: in containers,
+     *                  where the process id is always the same
+     * @param clock     what the lag of the sample clock is measured from
      */
     SessionHealth(
-            MeterRegistry healthRegistry, SessionFile file, SessionDrain drain, SampleClock sampleClock, Clock clock) {
+            MeterRegistry healthRegistry,
+            Path directory,
+            SessionFile file,
+            SessionDrain drain,
+            SampleClock sampleClock,
+            Clock clock) {
         ProducerIdentity identity = file.identity();
         this.healthRegistry = healthRegistry;
         this.tags = Tags.of(
                 "application", identity.applicationName(),
                 "instance", identity.instanceName(),
-                "pid", Long.toString(file.pid()));
+                "pid", Long.toString(file.pid()),
+                "session", directory.getFileName().toString());
         this.meters = List.of(
                 sampleCounter(drain, "lost", "Samples overwritten in a full ring before the consumer read them",
                         SessionDrain::lostSamples),

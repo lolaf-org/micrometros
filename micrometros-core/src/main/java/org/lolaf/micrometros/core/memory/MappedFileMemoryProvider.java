@@ -45,8 +45,8 @@ public final class MappedFileMemoryProvider implements MemoryProvider {
     @Override
     public ByteBuffer create(String name, int size) {
         Path file = directory.resolve(name);
-        try (FileChannel channel = FileChannel.open(file, CREATE_NEW, READ, WRITE)) {
-            return reserveAndMap(channel, file, size);
+        try {
+            return Uninterrupted.call(() -> create(file, size));
         } catch (IOException e) {
             throw new UncheckedIOException("Cannot create " + file, e);
         }
@@ -55,10 +55,22 @@ public final class MappedFileMemoryProvider implements MemoryProvider {
     @Override
     public ByteBuffer open(String name) {
         Path file = directory.resolve(name);
-        try (FileChannel channel = FileChannel.open(file, READ, WRITE)) {
-            return channel.map(READ_WRITE, 0, channel.size()).load().order(ByteOrder.nativeOrder());
+        try {
+            return Uninterrupted.call(() -> open(file));
         } catch (IOException e) {
             throw new UncheckedIOException("Cannot open " + file, e);
+        }
+    }
+
+    private static ByteBuffer create(Path file, int size) throws IOException {
+        try (FileChannel channel = FileChannel.open(file, CREATE_NEW, READ, WRITE)) {
+            return reserveAndMap(channel, file, size);
+        }
+    }
+
+    private static ByteBuffer open(Path file) throws IOException {
+        try (FileChannel channel = FileChannel.open(file, READ, WRITE)) {
+            return channel.map(READ_WRITE, 0, channel.size()).load().order(ByteOrder.nativeOrder());
         }
     }
 

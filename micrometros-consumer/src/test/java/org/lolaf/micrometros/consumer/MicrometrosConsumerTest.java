@@ -22,16 +22,21 @@ import static org.awaitility.Awaitility.await;
 import static org.junit.jupiter.api.Assertions.assertTimeoutPreemptively;
 
 import java.io.IOException;
+import java.io.UncheckedIOException;
 import java.nio.ByteBuffer;
 import java.nio.ByteOrder;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.nio.file.attribute.PosixFilePermission;
 import java.time.Duration;
 import java.util.List;
+import java.util.Set;
 import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.concurrent.atomic.AtomicInteger;
+import java.util.concurrent.atomic.AtomicLong;
 import java.util.concurrent.locks.LockSupport;
 import java.util.stream.Collectors;
 
@@ -215,7 +220,7 @@ class MicrometrosConsumerTest {
     }
 
     @Test
-    void a_meter_removed_and_registered_again_before_a_pass_goes_on_counting() {
+    void a_meter_removed_and_registered_again_before_a_pass_starts_from_zero() {
         MicrometrosMeterRegistry producer = producer("orders");
         Timer latency = producer.timer("orders.latency");
         latency.record(Duration.ofMillis(10));
@@ -224,7 +229,67 @@ class MicrometrosConsumerTest {
 
         consume();
 
-        eventually().untilAsserted(() -> assertThat(latency(targetRegistry()).count()).isEqualTo(2));
+        eventually().untilAsserted(() -> {
+            assertThat(latency(targetRegistry()).count()).isEqualTo(1);
+            assertThat(latency(targetRegistry()).totalTime(TimeUnit.MILLISECONDS)).isEqualTo(20);
+        });
+    }
+
+    @Test
+    void a_timer_registered_again_with_other_percentiles_has_these_only() {
+        MicrometrosMeterRegistry producer = producer("orders");
+        producer.remove(Timer.builder("orders.latency").publishPercentiles(0.5).register(producer));
+        Timer.builder("orders.latency").publishPercentiles(0.99).register(producer).record(Duration.ofMillis(20));
+
+        consume();
+
+        eventually().untilAsserted(() -> assertThat(latency(targetRegistry()).takeSnapshot().percentileValues())
+                .extracting(ValueAtPercentile::percentile)
+                .containsExactly(0.99));
+    }
+
+    @Test
+    void a_consumer_started_again_gives_a_counter_registered_again_what_it_counted_since() {
+        MicrometrosMeterRegistry producer = producer("orders");
+        Counter first = producer.counter("orders.placed");
+        first.increment(1000);
+        producer.remove(first);
+        producer.counter("orders.placed").increment(5);
+
+        consume();
+
+        eventually().untilAsserted(
+                () -> assertThat(targetRegistry().get("orders.placed").counter().count()).isEqualTo(5));
+    }
+
+    @Test
+    void a_meter_registered_again_as_another_type_is_exported() {
+        MicrometrosMeterRegistry producer = producer("orders");
+        producer.remove(producer.counter("orders.latency"));
+        producer.timer("orders.latency").record(Duration.ofMillis(20));
+
+        consume();
+
+        eventually().untilAsserted(() -> assertThat(latency(targetRegistry()).count()).isEqualTo(1));
+        assertThat(errors()).isEmpty();
+    }
+
+    @Test
+    void what_was_recorded_before_the_consumer_started_is_not_given_the_time_it_started() {
+        long recordingTime = clock.wallTime();
+        producer("orders").timer("orders.latency").record(Duration.ofMillis(10));
+        clock.add(Duration.ofSeconds(50));
+        AtomicLong registrationTime = new AtomicLong();
+
+        consume(ConsumerSettings.builder(), (identity, sampleClock) -> {
+            MeterRegistry registry = targetRegistry(identity, sampleClock);
+            registry.config().onMeterAdded(meter -> registrationTime.set(sampleClock.wallTime()));
+            return registry;
+        });
+
+        eventually().untilAsserted(() -> assertThat(latency(targetRegistry()).count()).isEqualTo(1));
+        assertThat(registrationTime).hasValue(recordingTime);
+        eventually().until(() -> targetRegistry().config().clock().wallTime() == clock.wallTime());
     }
 
     @Test
@@ -313,6 +378,28 @@ class MicrometrosConsumerTest {
         });
     }
 
+    /**
+     * As a container and the one that replaces it, under one host name and each with the process id 1.
+     */
+    @Test
+    void two_producers_with_the_same_names_each_report_their_losses() {
+        MicrometrosMeterRegistry replaced = producer("orders");
+        consume();
+        eventually().until(() -> lagGauges() == 1);
+        Timer latency = producer("orders", FullRingPolicy.DROP_NEWEST).timer("orders.latency");
+        eventually().until(() -> lagGauges() == 2);
+
+        replaced.close();
+
+        eventually().until(() -> lagGauges() == 1);
+        eventually().until(() -> {
+            for (int sample = 0; sample < 1000; sample++) {
+                latency.record(Duration.ofMillis(10));
+            }
+            return healthRegistry.get("micrometros.consumer.samples.dropped").functionCounter().count() > 0;
+        });
+    }
+
     @Test
     void each_producer_has_its_own_target_registry() {
         producer("orders").timer("orders.latency").record(Duration.ofMillis(10));
@@ -340,6 +427,57 @@ class MicrometrosConsumerTest {
         await().pollDelay(Duration.ofMillis(100)).atMost(WAIT).untilAsserted(() -> assertThat(errors())
                 .extracting(LoggingEvent::getFormattedMessage)
                 .containsExactly("Micrometros cannot consume " + broken));
+    }
+
+    @Test
+    void a_session_that_cannot_be_opened_for_now_is_logged_once_and_consumed_later() throws IOException {
+        MicrometrosMeterRegistry producer = producer("orders");
+        producer.timer("orders.latency").record(Duration.ofMillis(10));
+        Path rings = sessionDirectory(producer).resolve("rings");
+        Set<PosixFilePermission> permissions = Files.getPosixFilePermissions(rings);
+        Files.setPosixFilePermissions(rings, Set.of());
+
+        consume();
+        await().pollDelay(Duration.ofMillis(100)).atMost(WAIT).untilAsserted(() -> assertThat(errors())
+                .extracting(LoggingEvent::getFormattedMessage)
+                .containsExactly("Micrometros cannot open " + onlySession() + " for now, and tries again"));
+        Files.setPosixFilePermissions(rings, permissions);
+
+        eventually().untilAsserted(() -> assertThat(latency(targetRegistry()).count()).isEqualTo(1));
+    }
+
+    @Test
+    void a_factory_that_fails_to_read_a_file_is_not_called_again() {
+        producer("orders");
+        AtomicInteger calls = new AtomicInteger();
+
+        consume(ConsumerSettings.builder(), (identity, sampleClock) -> {
+            calls.incrementAndGet();
+            throw new UncheckedIOException(new IOException("No certificate"));
+        });
+
+        eventually().untilAsserted(() -> assertThat(errors()).hasSize(1));
+        await().during(Duration.ofMillis(100)).atMost(WAIT).until(() -> calls.get() == 1);
+    }
+
+    @Test
+    void a_session_that_cannot_be_read_for_now_is_read_again_later() throws IOException {
+        MicrometrosMeterRegistry producer = producer("orders");
+        for (int counter = 0; counter < 3; counter++) {
+            producer.counter(counter + "n".repeat(100_000));
+        }
+        producer.timer("orders.latency").record(Duration.ofMillis(10));
+        Path nextCatalogFile = sessionDirectory(producer).resolve("catalog-1");
+        Set<PosixFilePermission> permissions = Files.getPosixFilePermissions(nextCatalogFile);
+        Files.setPosixFilePermissions(nextCatalogFile, Set.of());
+
+        consume();
+        await().pollDelay(Duration.ofMillis(100)).atMost(WAIT).untilAsserted(() -> assertThat(warnings())
+                .singleElement().asString().startsWith("Micrometros cannot read all of " + onlySession()));
+        Files.setPosixFilePermissions(nextCatalogFile, permissions);
+
+        eventually().untilAsserted(() -> assertThat(latency(targetRegistry()).count()).isEqualTo(1));
+        assertThat(errors()).isEmpty();
     }
 
     @Test
@@ -415,6 +553,19 @@ class MicrometrosConsumerTest {
         consumer = null;
 
         assertTimeoutPreemptively(WAIT, failed::close);
+    }
+
+    @Test
+    void another_consumer_of_the_same_jvm_takes_over_from_one_that_failed() {
+        failAThread(ConsumerSettings.builder().dispatchRingCapacity(64));
+        eventually().until(() -> !consumer.isRunning());
+
+        try (MicrometrosConsumer failed = consumer) {
+            consume();
+
+            eventually().untilAsserted(
+                    () -> assertThat(targetRegistry().get("orders.placed").counter().count()).isEqualTo(1));
+        }
     }
 
     @Test
@@ -604,6 +755,24 @@ class MicrometrosConsumerTest {
     }
 
     @Test
+    void a_session_whose_files_are_deleted_is_consumed_no_more() throws IOException {
+        MicrometrosMeterRegistry producer = producer("orders");
+        producer.timer("orders.latency").record(Duration.ofMillis(10));
+        Path session = sessionDirectory(producer);
+        consume();
+        eventually().untilAsserted(() -> assertThat(latency(targetRegistry()).count()).isEqualTo(1));
+
+        SessionDirectories.delete(session);
+
+        eventually().untilAsserted(() -> {
+            assertThat(targetRegistry().isClosed()).isTrue();
+            assertThat(errors()).extracting(LoggingEvent::getFormattedMessage)
+                    .singleElement().asString()
+                    .startsWith("Micrometros stops consuming " + session + ": its files were deleted");
+        });
+    }
+
+    @Test
     void a_session_another_consumer_holds_is_left_to_it() throws InterruptedException {
         MicrometrosMeterRegistry producer = producer("orders");
         producer.timer("orders.latency").record(Duration.ofMillis(10));
@@ -775,6 +944,10 @@ class MicrometrosConsumerTest {
         return healthRegistry;
     }
 
+    private int lagGauges() {
+        return healthRegistry.find("micrometros.consumer.lag").gauges().size();
+    }
+
     private Path sessionDirectory(MicrometrosMeterRegistry producer) {
         assertThat(producers).containsExactly(producer);
         return onlySession();
@@ -791,8 +964,16 @@ class MicrometrosConsumerTest {
     }
 
     private static List<LoggingEvent> errors() {
+        return logged(Level.ERROR);
+    }
+
+    private static List<String> warnings() {
+        return logged(Level.WARN).stream().map(LoggingEvent::getFormattedMessage).collect(Collectors.toList());
+    }
+
+    private static List<LoggingEvent> logged(Level level) {
         return TestLoggerFactory.getAllLoggingEvents().stream()
-                .filter(event -> event.getLevel() == Level.ERROR)
+                .filter(event -> event.getLevel() == level)
                 .collect(Collectors.toList());
     }
 

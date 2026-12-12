@@ -22,7 +22,9 @@ import static org.lolaf.micrometros.consumer.recording.DispatchEntry.SESSION_ADD
 import static org.lolaf.micrometros.consumer.recording.DispatchEntry.SESSION_RETIRED;
 import static org.lolaf.micrometros.consumer.recording.DispatchEntry.SESSION_SELECTED;
 
+import java.util.ArrayList;
 import java.util.HashMap;
+import java.util.List;
 import java.util.Map;
 import java.util.Queue;
 import java.util.concurrent.ConcurrentLinkedQueue;
@@ -55,7 +57,8 @@ final class RecorderThread implements SampleHandler {
     private final RecorderProgress progress;
     private final IdleStrategy idleStrategy;
     private final TimeCounter busyTime;
-    private final Map<Integer, SessionMeters> sessions;
+    private final Map<Integer, SessionMeters> sessionsByNumber;
+    private final List<SessionMeters> sessions;
     private final StoppableThread thread;
     private SessionMeters selectedSession;
 
@@ -75,7 +78,8 @@ final class RecorderThread implements SampleHandler {
                 "Time a recorder thread spent recording rather than waiting: near one second per second, it cannot"
                         + " keep up",
                 "recorder", Integer.toString(recorderIndex));
-        this.sessions = new HashMap<>();
+        this.sessionsByNumber = new HashMap<>();
+        this.sessions = new ArrayList<>();
         this.thread = new StoppableThread("micrometros-recorder-" + recorderIndex, this::run, failure ->
                 log.error("Micrometros recorder {} records nothing any more: its thread failed",
                         recorderIndex, failure));
@@ -129,14 +133,13 @@ final class RecorderThread implements SampleHandler {
     private void handleEvent(int kind, int number, long value) {
         switch (kind) {
             case SESSION_ADDED:
-                SessionTarget session = addedSessions.remove();
-                sessions.put(session.number(), session.meters(recorderIndex));
+                addSession(addedSessions.remove());
                 break;
             case SESSION_SELECTED:
-                selectedSession = sessions.get(number);
+                selectedSession = sessionsByNumber.get(number);
                 break;
             case SESSION_RETIRED:
-                sessions.remove(number).catchUpCounters();
+                retireSession(number);
                 break;
             case METER_ADDED:
                 selectedSession.add(number, addedMeters.remove());
@@ -152,11 +155,25 @@ final class RecorderThread implements SampleHandler {
         }
     }
 
+    private void addSession(SessionTarget session) {
+        SessionMeters meters = session.meters(recorderIndex);
+        sessionsByNumber.put(session.number(), meters);
+        sessions.add(meters);
+    }
+
+    private void retireSession(int number) {
+        SessionMeters retired = sessionsByNumber.remove(number);
+        sessions.remove(retired);
+        retired.catchUpCounters();
+    }
+
     private void passEnded(long passTimeMillis) {
         try {
-            sessions.values().forEach(SessionMeters::catchUpCounters);
+            for (int session = 0; session < sessions.size(); session++) {
+                sessions.get(session).passEnded(passTimeMillis);
+            }
         } finally {
-            progress.passFinished(recorderIndex, passTimeMillis);
+            progress.passFinished(recorderIndex);
         }
     }
 

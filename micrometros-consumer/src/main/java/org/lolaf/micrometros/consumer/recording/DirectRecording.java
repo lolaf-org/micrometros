@@ -88,8 +88,10 @@ public final class DirectRecording implements Recording {
 
     @Override
     public void passEnded(long passTimeMillis) {
-        sessions.forEach(SessionMeters::catchUpCounters);
-        progress.passFinished(ONLY_RECORDER, passTimeMillis);
+        for (int session = 0; session < sessions.size(); session++) {
+            sessions.get(session).passEnded(passTimeMillis);
+        }
+        progress.passFinished(ONLY_RECORDER);
     }
 
     @Override

@@ -35,9 +35,9 @@ import org.lolaf.micrometros.core.memory.UnsupportedFormatException;
 import org.lolaf.micrometros.core.ring.FullRingPolicy;
 
 /**
- * The file that describes a session: who the producer is, when it started, the dimensions of its rings
- * and how often it wants snapshots. Written once, apart from its state: zero while the producer writes the file, then open, then closed when the
- * producer stops in order.
+ * The file that describes a session: who the producer is, when it started, the dimensions of its rings and how often it
+ * wants snapshots. Written once, apart from its state: zero while the producer writes the file, then open, then closed
+ * when the producer stops in order.
  */
 public final class SessionFile {
 

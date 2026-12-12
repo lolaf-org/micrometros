@@ -176,12 +176,12 @@ public final class SessionMeterFactory implements MeterFactory {
 
     @Override
     public void meterRemoved(Meter meter) {
-        if (!(meter instanceof IndexedMeter)) {
-            poller.remove(meter);
-            return;
-        }
         try {
-            session.catalog().remove(((IndexedMeter) meter).meterIndex());
+            if (meter instanceof IndexedMeter) {
+                session.catalog().remove(((IndexedMeter) meter).meterIndex());
+            } else {
+                poller.remove(meter);
+            }
         } catch (UncheckedIOException e) {
             log.error("Micrometros cannot tell its consumer that the meter {} was removed: it stays exported",
                     meter.getId(), e);

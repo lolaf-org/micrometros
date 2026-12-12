@@ -80,6 +80,27 @@ class RingTest {
     }
 
     @Test
+    void a_drain_the_handler_fails_goes_on_with_the_sample_it_failed_on() {
+        Ring ring = createRings(CAPACITY).ring(0);
+        RingReader reader = openRings(CAPACITY).reader(0);
+        CollectedSamples samples = new CollectedSamples();
+        for (long value = 1; value <= 4; value++) {
+            ring.write(1, 1, value);
+        }
+
+        assertThatThrownBy(() -> reader.drain((meterIndex, sampleTime, value) -> {
+            if (value == 3) {
+                throw new IllegalStateException("Not now");
+            }
+            samples.handle(meterIndex, sampleTime, value);
+        })).isInstanceOf(IllegalStateException.class);
+        assertThat(reader.drain(samples)).isEqualTo(2);
+
+        assertThat(samples.values()).containsExactly(1L, 2L, 3L, 4L);
+        assertThat(reader.lostSamples()).isZero();
+    }
+
+    @Test
     void a_ring_goes_round_as_long_as_the_reader_keeps_up() {
         Ring ring = createRings(CAPACITY).ring(0);
         RingReader reader = openRings(CAPACITY).reader(0);

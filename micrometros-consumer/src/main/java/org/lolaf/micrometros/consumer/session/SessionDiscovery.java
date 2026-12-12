@@ -40,6 +40,7 @@ import org.lolaf.micrometros.core.memory.MappedFileMemoryProvider;
 import org.lolaf.micrometros.core.memory.MemoryProvider;
 import org.lolaf.micrometros.core.polled.PolledRowsReader;
 import org.lolaf.micrometros.core.ring.RingSetReader;
+import org.lolaf.micrometros.core.session.ProducerIdentity;
 import org.lolaf.micrometros.core.session.SessionDirectories;
 import org.lolaf.micrometros.core.session.SessionFile;
 import org.lolaf.micrometros.core.session.SessionLock;
@@ -48,7 +49,8 @@ import org.lolaf.micrometros.core.snapshot.SnapshotRowsWriter;
 /**
  * Finds the sessions of the root directory not taken up yet. A session another consumer holds, or whose producer
  * is still creating it, is left for a later search; one whose producer died while creating it is deleted; one that
- * cannot be consumed is logged once and never tried again, as with an exporter whose jar lacks a class.
+ * cannot be consumed is logged once and never tried again, as with an exporter whose jar lacks a class. One whose files
+ * cannot be opened is logged once and tried again: it may be for lack of file descriptors, which does not last.
  */
 @Slf4j
 public final class SessionDiscovery {
@@ -61,6 +63,7 @@ public final class SessionDiscovery {
     private final SnapshotScheduler snapshotScheduler;
     private final Clock clock;
     private final Set<Path> takenUpOrRefused;
+    private final Set<Path> notOpened;
     private int nextSessionNumber;
 
     public SessionDiscovery(
@@ -79,6 +82,7 @@ public final class SessionDiscovery {
         this.snapshotScheduler = snapshotScheduler;
         this.clock = clock;
         this.takenUpOrRefused = new HashSet<>();
+        this.notOpened = new HashSet<>();
         this.nextSessionNumber = 0;
     }
 
@@ -102,6 +106,7 @@ public final class SessionDiscovery {
             return Collections.emptyList();
         }
         takenUpOrRefused.retainAll(directories);
+        notOpened.retainAll(directories);
         directories.removeAll(takenUpOrRefused);
         return directories;
     }
@@ -116,6 +121,11 @@ public final class SessionDiscovery {
                 log.info("Micrometros consumes {}", directory);
             }
             return session;
+        } catch (UncheckedIOException e) {
+            if (notOpened.add(directory)) {
+                log.error("Micrometros cannot open {} for now, and tries again", directory, e);
+            }
+            return Optional.empty();
         } catch (RuntimeException | LinkageError e) {
             takenUpOrRefused.add(directory);
             log.error("Micrometros cannot consume {}", directory, e);
@@ -156,16 +166,28 @@ public final class SessionDiscovery {
         SessionSnapshots snapshots =
                 new SessionSnapshots(directory, new SnapshotRowsWriter(memory), file.snapshotInterval());
         SampleClock sampleClock = new SampleClock(
-                Math.max(file.startTimeMillis(), clock.wallTime() - maxSampleAgeMillis), recording.progress());
-        MeterRegistry targetRegistry = registryFactory.create(file.identity(), sampleClock);
+                Math.max(file.startTimeMillis(), clock.wallTime() - maxSampleAgeMillis),
+                recording.progress().recorderCount());
+        MeterRegistry targetRegistry = createRegistry(file.identity(), sampleClock);
         SessionTarget target = new SessionTarget(nextSessionNumber++, directory, file.startTimeMillis(),
                 new TargetMeters(targetRegistry, counterRows, polledRows), snapshots, sampleClock,
                 recording.progress().recorderCount());
         SessionDrain drain =
                 new SessionDrain(catalog, rings, target, recording, file.startTimeMillis(), maxSampleAgeMillis);
-        SessionHealth health = new SessionHealth(healthRegistry, file, drain, sampleClock, clock);
+        SessionHealth health = new SessionHealth(healthRegistry, directory, file, drain, sampleClock, clock);
         snapshots.start(snapshotScheduler);
         return new ConsumedSession(directory, file, consumerLock, drain, target, health);
+    }
+
+    /**
+     * A factory that fails is not called again, whatever it throws: it may leave something behind each time.
+     */
+    private MeterRegistry createRegistry(ProducerIdentity identity, Clock sampleClock) {
+        try {
+            return registryFactory.create(identity, sampleClock);
+        } catch (UncheckedIOException e) {
+            throw new IllegalStateException("The registry of " + identity.applicationName() + " cannot be created", e);
+        }
     }
 
     /**

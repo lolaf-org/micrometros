@@ -18,16 +18,14 @@ package org.lolaf.micrometros.consumer.session;
 import java.util.concurrent.atomic.AtomicLongArray;
 
 /**
- * How many drain passes each recording thread has finished, and the time of the last.
+ * How many drain passes each recording thread has finished.
  */
 public final class RecorderProgress {
 
     private final AtomicLongArray finishedPasses;
-    private final AtomicLongArray finishedTimes;
 
     public RecorderProgress(int recorderCount) {
         this.finishedPasses = new AtomicLongArray(recorderCount);
-        this.finishedTimes = new AtomicLongArray(recorderCount);
     }
 
     public int recorderCount() {
@@ -37,16 +35,8 @@ public final class RecorderProgress {
     /**
      * For the recording thread itself.
      */
-    public void passFinished(int recorderIndex, long passTimeMillis) {
-        finishedTimes.setRelease(recorderIndex, passTimeMillis);
+    public void passFinished(int recorderIndex) {
         finishedPasses.setRelease(recorderIndex, finishedPasses.get(recorderIndex) + 1);
-    }
-
-    /**
-     * @return the time up to which that recorder has recorded every sample of every session
-     */
-    long finishedTime(int recorderIndex) {
-        return finishedTimes.get(recorderIndex);
     }
 
     /**

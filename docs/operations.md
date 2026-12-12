@@ -14,6 +14,7 @@ What to expect when something stops, and how to upgrade. To know when it happens
 | A thread of the consumer fails | Runs on | No longer exported properly: [its health](monitoring.md#health) is down. Restart it |
 | Shared memory is full when your application starts | Starts, and logs an error | None, until you restart it |
 | Shared memory fills up later | Runs on | Those it has go on. New meters may not be exported: an error is logged |
+| Its files are deleted, [by the system](#the-files) for instance | Runs on | No longer exported until you restart it: the consumer logs an error |
 | The machine restarts | | What was in shared memory is gone, and there is nothing to clean up |
 | Two consumers run | Runs on | Each application's go through one of the two only, whichever finds it first. Run one per machine |
 
@@ -63,5 +64,8 @@ it started. With the default settings, it takes about 5 MB of shared memory:
 | `producer.lock`, `consumer.lock` | Who is alive | |
 
 - **Their space is reserved when they are created**, so a full shared memory cannot crash a running application.
+- **Linux may delete them when their user logs out**, even if the application still runs: systemd empties `/dev/shm` of
+  the files of a user who has no session left. To prevent it, run the application as a system user, or set
+  `RemoveIPC=no` in `/etc/systemd/logind.conf`.
 - **The other users of the machine may be able to read them.** To prevent it, create the `rootDirectory` yourself, with
   `chmod 700`, before starting anything, and again each time the machine restarts.

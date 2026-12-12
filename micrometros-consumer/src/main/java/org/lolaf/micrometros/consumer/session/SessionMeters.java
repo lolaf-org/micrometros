@@ -95,8 +95,8 @@ public final class SessionMeters {
     }
 
     /**
-     * When the application registered the meter again before the removal was read, both indexes hold the same
-     * Micrometer meter, which then stays: it goes on counting instead of starting from zero.
+     * The Micrometer meter stays if another index holds it too, as when a filter of the target registry makes one
+     * meter of several.
      */
     public void remove(int meterIndex) {
         TargetMeter removed = meter(meterIndex);
@@ -116,6 +116,14 @@ public final class SessionMeters {
 
     public void catchUpCounters() {
         counters.forEach(TargetCounter::catchUp);
+    }
+
+    /**
+     * @param passTimeMillis when the pass started, since the epoch: what was recorded before is now recorded here
+     */
+    public void passEnded(long passTimeMillis) {
+        catchUpCounters();
+        sampleClock.reach(recorderIndex, passTimeMillis);
     }
 
     private TargetMeter meter(int meterIndex) {

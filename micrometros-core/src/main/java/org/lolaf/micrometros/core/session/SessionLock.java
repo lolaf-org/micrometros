@@ -29,8 +29,6 @@ import java.nio.file.NoSuchFileException;
 import java.nio.file.OpenOption;
 import java.nio.file.Path;
 import java.util.Optional;
-import java.util.Set;
-import java.util.concurrent.ConcurrentHashMap;
 
 /**
  * A lock on a file of a session directory, which the system releases when its process dies, however it dies. A
@@ -40,7 +38,10 @@ import java.util.concurrent.ConcurrentHashMap;
  */
 public final class SessionLock implements AutoCloseable {
 
-    private static final Set<Path> HELD_IN_THIS_JVM = ConcurrentHashMap.newKeySet();
+    /**
+     * Files are known as held by a system property each, as class loaders may have each its copy of this class.
+     */
+    private static final String HELD_PROPERTY_PREFIX = "org.lolaf.micrometros.held.";
 
     /**
      * What the file is known by in this JVM, whatever the links that lead to it.
@@ -112,7 +113,7 @@ public final class SessionLock implements AutoCloseable {
 
     private static Optional<SessionLock> lock(Path openedFile, Path realFile, OpenOption... options)
             throws IOException {
-        if (!HELD_IN_THIS_JVM.add(realFile)) {
+        if (System.getProperties().putIfAbsent(heldProperty(realFile), "true") != null) {
             return Optional.empty();
         }
         FileChannel channel = null;
@@ -125,11 +126,15 @@ public final class SessionLock implements AutoCloseable {
                 try {
                     closeIfOpened(channel);
                 } finally {
-                    HELD_IN_THIS_JVM.remove(realFile);
+                    System.clearProperty(heldProperty(realFile));
                 }
             }
         }
         return Optional.ofNullable(lock).map(held -> new SessionLock(realFile, held));
+    }
+
+    private static String heldProperty(Path realFile) {
+        return HELD_PROPERTY_PREFIX + realFile;
     }
 
     private static void closeIfOpened(FileChannel channel) throws IOException {
@@ -151,7 +156,7 @@ public final class SessionLock implements AutoCloseable {
         } catch (IOException e) {
             throw new UncheckedIOException("Cannot release the lock on " + realFile, e);
         } finally {
-            HELD_IN_THIS_JVM.remove(realFile);
+            System.clearProperty(heldProperty(realFile));
         }
     }
 }

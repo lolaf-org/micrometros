@@ -76,12 +76,15 @@ public final class MeterPoller implements AutoCloseable {
     }
 
     /**
-     * The consumer is told at the next pass. Ignores a meter that is not polled.
+     * The consumer is told at once, so before any meter registered again under that name. Ignores a meter that is not
+     * polled.
+     *
+     * @throws UncheckedIOException if the consumer cannot be told
      */
     public void remove(Meter meter) {
         for (PolledMeter polled : meters) {
             if (polled.meter() == meter) {
-                polled.markRemoved();
+                polled.removeFrom(catalog);
                 return;
             }
         }
@@ -131,27 +134,12 @@ public final class MeterPoller implements AutoCloseable {
         pass();
     }
 
-    /**
-     * A meter removed comes before the one registered again under its name, so the consumer is told in that order.
-     */
     private void pass() {
         for (Iterator<PolledMeter> remaining = meters.iterator(); remaining.hasNext();) {
             PolledMeter polled = remaining.next();
-            if (polled.isRemoved()) {
-                remaining.remove();
-                remove(polled);
-            } else if (!poll(polled)) {
+            if (polled.isRemoved() || !poll(polled)) {
                 remaining.remove();
             }
-        }
-    }
-
-    private void remove(PolledMeter polled) {
-        try {
-            polled.removeFrom(catalog);
-        } catch (UncheckedIOException e) {
-            log.error("Micrometros cannot tell its consumer that the meter {} was removed: it stays exported",
-                    polled.meter().getId(), e);
         }
     }
 
@@ -171,11 +159,12 @@ public final class MeterPoller implements AutoCloseable {
         }
     }
 
+    @SuppressWarnings("java:S1181") // An error of one function would stop the thread, so every other meter.
     private boolean readValues(PolledMeter polled) {
         try {
             polled.poll();
             return true;
-        } catch (Exception | LinkageError e) {
+        } catch (Throwable e) {
             logFunctionFailure(polled, e);
             return false;
         }

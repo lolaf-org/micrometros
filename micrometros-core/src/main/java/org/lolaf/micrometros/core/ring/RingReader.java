@@ -60,7 +60,7 @@ public final class RingReader {
 
     /**
      * Hands over the samples written before the call, oldest first, and stops there: a writer that never pauses
-     * cannot keep the reader on one ring.
+     * cannot keep the reader on one ring. If the handler throws, the next call starts with the sample it failed on.
      *
      * @return the number of samples handed over
      */
@@ -75,7 +75,7 @@ public final class RingReader {
             VarHandle.loadLoadFence();
             long oldestIntact = skipLost(position, writePosition());
             int overwritten = (int) Math.min(oldestIntact - position, copied);
-            handOver(overwritten, copied, handler);
+            handOver(position, overwritten, copied, handler);
             drained += copied - overwritten;
             position = Math.max(position + copied, oldestIntact);
             moveTo(position);
@@ -129,13 +129,18 @@ public final class RingReader {
                 copiedSamples, beforeRingEnd * LONGS_PER_SAMPLE, (samples - beforeRingEnd) * LONGS_PER_SAMPLE);
     }
 
-    private void handOver(int from, int to, SampleHandler handler) {
-        for (int sample = from; sample < to; sample++) {
-            long meterIndexAndTime = copiedSamples[sample * LONGS_PER_SAMPLE];
-            handler.handle(
-                    RingLayout.meterIndex(meterIndexAndTime),
-                    RingLayout.sampleTime(meterIndexAndTime),
-                    copiedSamples[sample * LONGS_PER_SAMPLE + 1]);
+    private void handOver(long position, int from, int to, SampleHandler handler) {
+        int sample = from;
+        try {
+            for (; sample < to; sample++) {
+                long meterIndexAndTime = copiedSamples[sample * LONGS_PER_SAMPLE];
+                handler.handle(
+                        RingLayout.meterIndex(meterIndexAndTime),
+                        RingLayout.sampleTime(meterIndexAndTime),
+                        copiedSamples[sample * LONGS_PER_SAMPLE + 1]);
+            }
+        } finally {
+            moveTo(position + sample);
         }
     }
 

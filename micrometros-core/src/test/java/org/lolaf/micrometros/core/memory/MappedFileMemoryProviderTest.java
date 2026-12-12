@@ -95,6 +95,19 @@ class MappedFileMemoryProviderTest {
     }
 
     @Test
+    void an_interrupted_thread_creates_and_opens_a_buffer_and_stays_interrupted() {
+        MappedFileMemoryProvider memory = new MappedFileMemoryProvider(directory);
+
+        Thread.currentThread().interrupt();
+        memory.create("rings", SIZE).putLong(0, 42);
+        assertThat(Thread.interrupted()).isTrue();
+
+        Thread.currentThread().interrupt();
+        assertThat(memory.open("rings").getLong(0)).isEqualTo(42);
+        assertThat(Thread.interrupted()).isTrue();
+    }
+
+    @Test
     void a_buffer_that_cannot_be_created_leaves_no_file() {
         MappedFileMemoryProvider memory = new MappedFileMemoryProvider(directory.resolve("missing"));
 

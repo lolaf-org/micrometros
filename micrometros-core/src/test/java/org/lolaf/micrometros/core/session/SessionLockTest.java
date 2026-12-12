@@ -21,6 +21,9 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import java.io.IOException;
 import java.io.UncheckedIOException;
+import java.lang.reflect.Method;
+import java.net.URL;
+import java.net.URLClassLoader;
 import java.nio.channels.FileChannel;
 import java.nio.channels.OverlappingFileLockException;
 import java.nio.file.Files;
@@ -124,6 +127,46 @@ class SessionLockTest {
 
         assertThat(file).doesNotExist();
         SessionLock.tryAcquireOrCreate(file).orElseThrow().close();
+    }
+
+    @Test
+    void an_interrupted_thread_creates_and_acquires_locks_and_stays_interrupted() throws Exception {
+        Path file = directory.resolve("producer.lock");
+
+        Thread.currentThread().interrupt();
+        SessionLock created = SessionLock.createLocked(file);
+        assertThat(Thread.interrupted()).isTrue();
+        assertThat(OtherProcess.lockIsFree(file)).isFalse();
+        created.close();
+
+        Thread.currentThread().interrupt();
+        Optional<SessionLock> acquired = SessionLock.tryAcquire(file);
+        assertThat(Thread.interrupted()).isTrue();
+        assertThat(acquired).isPresent();
+        acquired.get().close();
+    }
+
+    /**
+     * As when two web applications of one server each have the library.
+     */
+    @Test
+    void another_copy_of_the_library_in_this_jvm_does_not_release_the_lock() throws Exception {
+        Path file = directory.resolve("producer.lock");
+        SessionLock lock = SessionLock.createLocked(file);
+        URL library = SessionLock.class.getProtectionDomain().getCodeSource().getLocation();
+
+        try (URLClassLoader otherLoader =
+                new URLClassLoader(new URL[] {library}, ClassLoader.getPlatformClassLoader())) {
+            Class<?> otherCopy = otherLoader.loadClass(SessionLock.class.getName());
+            assertThat(otherCopy).isNotSameAs(SessionLock.class);
+            Method tryAcquire = otherCopy.getMethod("tryAcquire", Path.class);
+
+            assertThat(tryAcquire.invoke(null, file)).isEqualTo(Optional.empty());
+
+            assertThat(OtherProcess.lockIsFree(file)).isFalse();
+            lock.close();
+            assertThat((Optional<?>) tryAcquire.invoke(null, file)).isPresent();
+        }
     }
 
     /**

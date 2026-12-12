@@ -274,6 +274,22 @@ class PolledMetersTest {
     }
 
     @Test
+    void a_function_that_throws_an_error_does_not_stop_the_poller() {
+        registry = registry(SOON);
+        FunctionCounter.builder("broken", this, test -> {
+            throw new StackOverflowError("Simulated");
+        }).register(registry);
+        AtomicInteger openOrders = new AtomicInteger(1);
+        registry.gauge("orders.open", openOrders);
+
+        ConsumerProbe probe = probeOnceAdded(1);
+        openOrders.set(2);
+
+        await().until(() -> probe.polled(0).get(PolledRow.VALUE) == 2);
+        assertThat(logged(Level.WARN)).singleElement().asString().contains("broken", "its function failed");
+    }
+
+    @Test
     void a_function_that_blocks_never_blocks_the_application() throws InterruptedException {
         registry = registry(SOON);
         CountDownLatch blocked = new CountDownLatch(1);

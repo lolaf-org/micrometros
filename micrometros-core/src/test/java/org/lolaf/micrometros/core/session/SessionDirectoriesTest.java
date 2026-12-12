@@ -16,8 +16,10 @@
 package org.lolaf.micrometros.core.session;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import java.io.IOException;
+import java.io.UncheckedIOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.time.Duration;
@@ -50,6 +52,22 @@ class SessionDirectoriesTest {
         SessionDirectories.delete(session.directory());
 
         assertThat(session.directory()).doesNotExist();
+    }
+
+    /**
+     * Without it, nobody would finish deleting the session.
+     */
+    @Test
+    void a_session_not_deleted_whole_keeps_its_producer_lock() throws IOException {
+        Session session = session("orders");
+        session.close();
+        Files.createFile(Files.createDirectory(session.directory().resolve("a-directory")).resolve("a-file"));
+
+        assertThatThrownBy(() -> SessionDirectories.delete(session.directory()))
+                .isInstanceOf(UncheckedIOException.class);
+
+        assertThat(session.directory().resolve("session")).doesNotExist();
+        assertThat(session.directory().resolve(SessionDirectories.PRODUCER_LOCK)).exists();
     }
 
     @Test

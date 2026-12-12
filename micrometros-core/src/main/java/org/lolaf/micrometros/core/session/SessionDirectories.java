@@ -92,7 +92,7 @@ public class SessionDirectories {
 
     /**
      * Deletes the session file first, so that a consumer looking at the directory meanwhile takes the session for
-     * one still being created.
+     * one still being created, and the producer lock last, without which nobody would finish deleting it.
      *
      * @throws UncheckedIOException if a file cannot be deleted
      */
@@ -108,8 +108,11 @@ public class SessionDirectories {
     private static void deleteWithItsFiles(Path directory, int attempts) throws IOException {
         try (DirectoryStream<Path> files = Files.newDirectoryStream(directory)) {
             for (Path file : files) {
-                Files.deleteIfExists(file);
+                if (!file.endsWith(PRODUCER_LOCK)) {
+                    Files.deleteIfExists(file);
+                }
             }
+            Files.deleteIfExists(directory.resolve(PRODUCER_LOCK));
             Files.deleteIfExists(directory);
         } catch (NoSuchFileException e) {
             return;

@@ -22,17 +22,15 @@ import io.micrometer.core.instrument.Clock;
 
 /**
  * The clock of a target registry: the time up to which its producer has been drained and recorded. Each recording
- * thread has reached either the newest sample it recorded for this session or the last pass it finished, and the
- * clock is the lowest of them, so it never goes back.
+ * thread has reached either the newest sample it recorded for this session or the last pass it finished on it, and
+ * the clock is the lowest of them, so it never goes back.
  */
 public final class SampleClock implements Clock {
 
-    private final RecorderProgress progress;
     private final AtomicLongArray reachedTimes;
 
-    SampleClock(long wallTimeMillis, RecorderProgress progress) {
-        this.progress = progress;
-        this.reachedTimes = new AtomicLongArray(progress.recorderCount());
+    SampleClock(long wallTimeMillis, int recorderCount) {
+        this.reachedTimes = new AtomicLongArray(recorderCount);
         for (int recorderIndex = 0; recorderIndex < reachedTimes.length(); recorderIndex++) {
             reachedTimes.set(recorderIndex, wallTimeMillis);
         }
@@ -42,8 +40,7 @@ public final class SampleClock implements Clock {
     public long wallTime() {
         long wallTime = Long.MAX_VALUE;
         for (int recorderIndex = 0; recorderIndex < reachedTimes.length(); recorderIndex++) {
-            wallTime = Math.min(wallTime,
-                    Math.max(reachedTimes.get(recorderIndex), progress.finishedTime(recorderIndex)));
+            wallTime = Math.min(wallTime, reachedTimes.get(recorderIndex));
         }
         return wallTime;
     }

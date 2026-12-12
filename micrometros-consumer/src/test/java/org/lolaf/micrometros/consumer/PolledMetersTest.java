@@ -23,7 +23,9 @@ import java.nio.file.Path;
 import java.time.Duration;
 import java.util.List;
 import java.util.concurrent.CopyOnWriteArrayList;
+import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.concurrent.atomic.AtomicLong;
 
@@ -229,6 +231,48 @@ class PolledMetersTest {
 
     @ParameterizedTest
     @ValueSource(ints = {1, 3})
+    void a_gauge_registered_again_while_the_poller_is_in_a_pass_exports_its_new_value(int recorders)
+            throws InterruptedException {
+        consume(recorders);
+        Gauge first = gaugeInTheCatalog(3);
+        AtomicBoolean slow = new AtomicBoolean();
+        CountDownLatch inAPass = new CountDownLatch(1);
+        CountDownLatch registeredAgain = new CountDownLatch(1);
+        Gauge.builder("slow", () -> {
+            if (slow.get()) {
+                inAPass.countDown();
+                awaitQuietly(registeredAgain);
+            }
+            return 1;
+        }).register(producer);
+        Gauge.builder("after.slow", () -> 1).register(producer);
+        eventually().untilAsserted(() -> assertThat(targetRegistry().getMeters()).hasSize(3));
+        slow.set(true);
+        assertThat(inAPass.await(WAIT.toSeconds(), TimeUnit.SECONDS)).isTrue();
+
+        producer.remove(first);
+        Gauge.builder("orders.open", () -> 8).register(producer);
+        registeredAgain.countDown();
+
+        eventually().untilAsserted(() -> assertThat(openOrders().value()).isEqualTo(8));
+    }
+
+    @ParameterizedTest
+    @ValueSource(ints = {1, 3})
+    void a_gauge_replaced_by_a_counter_of_the_same_name_exports_the_counter(int recorders) {
+        consume(recorders);
+        Gauge gauge = gaugeInTheCatalog(3);
+        eventually().untilAsserted(() -> assertThat(openOrders().value()).isEqualTo(3));
+
+        producer.remove(gauge);
+        producer.counter("orders.open").increment(5);
+
+        eventually().untilAsserted(
+                () -> assertThat(targetRegistry().get("orders.open").counter().count()).isEqualTo(5));
+    }
+
+    @ParameterizedTest
+    @ValueSource(ints = {1, 3})
     void a_producer_that_closes_exports_its_last_values(int recorders) {
         consume(recorders);
         AtomicInteger openOrders = new AtomicInteger(3);
@@ -258,6 +302,14 @@ class PolledMetersTest {
         }).register(producer);
         eventually().until(() -> reads.get() >= 2);
         return gauge;
+    }
+
+    private static void awaitQuietly(CountDownLatch latch) {
+        try {
+            latch.await();
+        } catch (InterruptedException e) {
+            Thread.currentThread().interrupt();
+        }
     }
 
     private Gauge openOrders() {
