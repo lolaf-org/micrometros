@@ -68,6 +68,13 @@
                         <goals>
                             <goal>report-aggregate</goal>
                         </goals>
+                        <configuration>
+                            <dataFileIncludes>
+                                <dataFileInclude>target/*.exec</dataFileInclude>
+                                <!-- The shade plugin makes target the base directory of the exporters -->
+                                <dataFileInclude>*.exec</dataFileInclude>
+                            </dataFileIncludes>
+                        </configuration>
                     </execution>
                 </executions>
             </plugin>
