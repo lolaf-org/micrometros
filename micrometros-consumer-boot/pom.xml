@@ -17,6 +17,7 @@
     <properties>
         <automatic.module.name>org.lolaf.micrometros.consumer.boot</automatic.module.name>
         <maven.compiler.release>17</maven.compiler.release>
+        <maven.deploy.skip>true</maven.deploy.skip>
         <!-- Names an image already built, to test it too -->
         <docker.image />
     </properties>
