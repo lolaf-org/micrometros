@@ -45,6 +45,17 @@ jobs:
       timeout-minutes: 45
     secrets: inherit
 
+  docs:
+    needs: release
+    if: ${{ !inputs.dryRun }}
+    permissions:
+      contents: read
+      pages: write
+      id-token: write
+    uses: ./.github/workflows/docs.yml
+    with:
+      ref: ${{ inputs.performOnly && inputs.tag || format('v{0}', inputs.releaseVersion) }}
+
   # The shared workflow ends at the GitHub Release: this adds the consumer application, its exporters and its image
   distribution:
     needs: release

@@ -28,7 +28,7 @@ The next steps do the same with your application, and the export in a JVM of its
 
 ## 2. Record in your application
 
-Add the registry, where `micrometros.version` is a property of your POM with the latest version:
+Add the registry, in its latest version:
 
 ```xml
 <dependency>
@@ -84,10 +84,11 @@ Micrometros records into /dev/shm/micrometros/order-gateway-host1-4242-179701110
 
 ## 3. Export from another JVM
 
-Download the consumer and an exporter, here Prometheus's, and start them on the same machine, with `VERSION` set to the
-same version:
+Download the consumer and an exporter, here Prometheus's, and start them on the same machine, in the same version as
+the registry:
 
 ```bash
+VERSION=${micrometros.version}
 RELEASE=https://github.com/lolaf-org/micrometros/releases/download/v$VERSION
 curl -LO $RELEASE/micrometros-consumer-boot-$VERSION.jar
 curl -LO $RELEASE/micrometros-consumer-exporter-prometheus-$VERSION.jar

@@ -1,0 +1,19 @@
+site_name: Micrometros
+site_description: A Micrometer registry for low-latency Java applications, whose metrics are computed and exported by another JVM.
+repo_name: lolaf-org/micrometros
+
+nav:
+  - Getting started:
+      - Overview: index.md
+      - getting-started.md
+      - Spring Boot: spring-boot.md
+      - performance.md
+  - Exporting:
+      - Exporters: exporters.md
+      - Containers: docker.md
+  - Running in production:
+      - settings.md
+      - operations.md
+      - Monitoring: monitoring.md
+  - The file format: format.md
+  - API reference: https://javadoc.io/doc/org.lolaf.micrometros/micrometros-registry
