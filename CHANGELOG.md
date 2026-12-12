@@ -14,7 +14,7 @@ between releases. A section is written when the version it belongs to is being c
 carries the right number and date the first time and the workflow's check has exactly one heading it
 could mean.
 
-## [0.9.0] - 2026-12-11
+## [0.9.0] - 2026-12-12
 
 The first release.
 
