@@ -5,7 +5,7 @@
 [![License](https://img.shields.io/badge/license-Apache%202.0-blue.svg)](LICENSE.txt)
 [![Documentation](https://img.shields.io/badge/docs-micrometros.lolaf.org-blue.svg)](https://micrometros.lolaf.org/)
 
-**A Micrometer registry for low-latency Java applications.** Your application only records its measurements; another JVM
+**An asychronous Micrometer registry for low-latency Java applications.** Your application only records its measurements; another JVM
 computes the metrics, stores them and exports them.
 
 With an ordinary [Micrometer](https://micrometer.io) registry, the thread that calls `timer.record(...)` also updates
